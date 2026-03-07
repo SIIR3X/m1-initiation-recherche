@@ -1,5 +1,19 @@
 # Proof of concept
 
+## Méthodes d'exécution SQL en Java (JDBC)
+
+| Méthode | Usage | Détecté |
+|---|---|---|
+| `stmt.execute("..." + var + "...")` | Toute requête SQL | ✅ |
+| `stmt.executeQuery("..." + var + "...")` | SELECT | ✅ |
+| `stmt.executeUpdate("..." + var + "...")` | INSERT / UPDATE / DELETE | ✅ |
+| `stmt.executeBatch("..." + var + "...")` | Lot de requêtes | ✅ |
+| `conn.prepareStatement("..." + var + "...")` | Mauvaise utilisation | ✅ |
+| `conn.prepareStatement("...?")` + `setString()` | Requête paramétrée | ✅ (sûr) |
+| `stmt.execute(query)` (variable intermédiaire) | Concaténation indirecte | ❌ |
+| `stmt.executeQuery(query)` (variable intermédiaire) | Concaténation indirecte | ❌ |
+| `stmt.executeUpdate(query)` (variable intermédiaire) | Concaténation indirecte | ❌ |
+
 ## Configuration d'entraînement
 
 | Paramètre | Valeur |
