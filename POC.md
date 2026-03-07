@@ -1,5 +1,9 @@
 # Proof of concept
 
+## Pipeline d'entraînement
+
+![Pipeline](images/poc.png)
+
 ## Méthodes d'exécution SQL en Java (JDBC)
 
 | Méthode | Usage | Détecté |
