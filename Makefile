@@ -1,26 +1,20 @@
-INPUT_DIR = data/raw/juliet/Java/src/testcases/CWE89_SQL_Injection
-OUTPUT_CSV = data/processed/dataset.csv
-TRAIN_CSV = data/processed/dataset_train.csv
-VAL_CSV = data/processed/dataset_val.csv
-TEST_CSV = data/processed/dataset_test.csv
-MODEL_DIR = models/sql-injection-detector
-SNIPPET_SAFE = snippet_safe.java
-SNIPPET_VULN = snippet_vuln.java
+build_dataset:
+	python3 scripts/001_build_dataset.py ./data/raw/juliet/Java/src/testcases/CWE89_SQL_Injection/ ./data/processed/dataset.csv --augment 20
 
-convert:
-	python scripts/convert_dataset.py $(INPUT_DIR) $(OUTPUT_CSV) --verbose
+tokenize:
+	python3 scripts/002_tokenize_dataset.py ./data/processed/dataset.csv --maxlen 122
 
-split:
-	python scripts/split_dataset.py $(OUTPUT_CSV)
+build_model:
+	python3 scripts/003_build_model.py
 
-train:
-	python scripts/train.py --train $(TRAIN_CSV) --val $(VAL_CSV) --output $(MODEL_DIR)
+train_model:
+	python3 scripts/004_train_model.py --epochs 50 --batch_size 32
 
-evaluate:
-	python scripts/evaluate.py --model $(MODEL_DIR) --test $(TEST_CSV)
+grid_search:
+	python3 scripts/005_grid_search.py
+
+evaluate_model:
+	python3 scripts/006_evaluate_model.py
 
 predict:
-	python scripts/evaluate.py --model $(MODEL_DIR) --file $(SNIPPET_SAFE)
-
-prepare: convert split
-all: prepare train evaluate
+	python3 scripts/007_predict.py src/TestCase.java
