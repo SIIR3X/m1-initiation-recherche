@@ -53,9 +53,9 @@ _TABLES = [
 
 _SET_TYPES = ['String', 'String', 'String', 'Int', 'String', 'Long', 'String', 'String']
 
-_CONN_VARS  = ['dbConnection', 'connection', 'conn', 'con', 'db']
-_STMT_VARS  = ['sqlStatement', 'preparedStatement', 'stmt', 'pstmt', 'ps']
-_RS_VARS    = ['resultSet', 'rs', 'result', 'results']
+_CONN_VARS = ['dbConnection', 'connection', 'conn', 'con', 'db']
+_STMT_VARS = ['sqlStatement', 'preparedStatement', 'stmt', 'pstmt', 'ps']
+_RS_VARS = ['resultSet', 'rs', 'result', 'results']
 
 
 # ---------------------------------------------------------------------------
@@ -323,19 +323,19 @@ def generate(n_safe: int, n_vuln: int, seed: int = 42) -> List[Dict[str, Any]]:
 
     for i in range(n_safe):
         source_tpl = _DATA_SOURCES[i % len(_DATA_SOURCES)]
-        sink_tpl   = _SAFE_SINKS[i % len(_SAFE_SINKS)]
+        sink_tpl = _SAFE_SINKS[i % len(_SAFE_SINKS)]
 
-        var   = random.choice(_VARS)
-        col   = random.choice(_COLUMNS)
+        var = random.choice(_VARS)
+        col = random.choice(_COLUMNS)
         table = random.choice(_TABLES)
         stype = random.choice(_SET_TYPES)
-        conn  = random.choice(_CONN_VARS)
-        stmt  = random.choice(_STMT_VARS)
-        rs    = random.choice(_RS_VARS)
+        conn = random.choice(_CONN_VARS)
+        stmt = random.choice(_STMT_VARS)
+        rs = random.choice(_RS_VARS)
 
         source = _fill(source_tpl, var=var, col=col, table=table)
-        sink   = _fill(sink_tpl,   var=var, col=col, table=table, stype=stype,
-                       conn=conn, stmt=stmt, rs=rs)
+        sink = _fill(sink_tpl, var=var, col=col, table=table, stype=stype,
+                     conn=conn, stmt=stmt, rs=rs)
         snippet = _WRAPPER.format(
             var=var, conn=conn, stmt=stmt, rs=rs,
             stmt_type='PreparedStatement',
@@ -345,18 +345,18 @@ def generate(n_safe: int, n_vuln: int, seed: int = 42) -> List[Dict[str, Any]]:
 
     for i in range(n_vuln):
         source_tpl = _DATA_SOURCES[i % len(_DATA_SOURCES)]
-        sink_tpl   = _VULN_SINKS[i % len(_VULN_SINKS)]
+        sink_tpl = _VULN_SINKS[i % len(_VULN_SINKS)]
 
-        var   = random.choice(_VARS)
-        col   = random.choice(_COLUMNS)
+        var = random.choice(_VARS)
+        col = random.choice(_COLUMNS)
         table = random.choice(_TABLES)
-        conn  = random.choice(_CONN_VARS)
-        stmt  = random.choice(_STMT_VARS)
-        rs    = random.choice(_RS_VARS)
+        conn = random.choice(_CONN_VARS)
+        stmt = random.choice(_STMT_VARS)
+        rs = random.choice(_RS_VARS)
 
         source = _fill(source_tpl, var=var, col=col, table=table)
-        sink   = _fill(sink_tpl,   var=var, col=col, table=table,
-                       conn=conn, stmt=stmt, rs=rs)
+        sink = _fill(sink_tpl, var=var, col=col, table=table,
+                     conn=conn, stmt=stmt, rs=rs)
         snippet = _WRAPPER.format(
             var=var, conn=conn, stmt=stmt, rs=rs,
             stmt_type='Statement',
