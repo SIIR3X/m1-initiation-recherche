@@ -5,3 +5,5 @@ __pycache__
 venv
 models
 .ipynb_checkpoints
+*.zip
+juliet_tmp
