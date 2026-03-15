@@ -14,7 +14,7 @@ import tensorflow as tf
 
 def build_tokenizer(texts: List[str]) -> tf.keras.preprocessing.text.Tokenizer:
     """Fit and return a Keras Tokenizer on the given corpus."""
-    tokenizer = tf.keras.preprocessing.text.Tokenizer()
+    tokenizer = tf.keras.preprocessing.text.Tokenizer(oov_token='<OOV>')
     tokenizer.fit_on_texts(texts)
     return tokenizer
 

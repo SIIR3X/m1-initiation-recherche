@@ -28,7 +28,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--model', default='data/processed/model_best.keras')
     parser.add_argument('--tokenizer', default='data/processed/tokenizer.pkl')
     parser.add_argument('--stats', default='data/processed/stats.txt')
+    parser.add_argument('--include_sql_without_sink', action='store_true',
+                        help='Include methods that contain SQL text even without an execute* sink')
     return parser.parse_args()
+
+
+def has_sql_text(body: str) -> bool:
+    sql_keywords = ('select', 'insert', 'update', 'delete', 'create', 'drop', 'alter', 'from', 'where')
+    body_lower = body.lower()
+    return any(keyword in body_lower for keyword in sql_keywords)
 
 
 def main() -> None:
@@ -37,7 +45,10 @@ def main() -> None:
     with open(args.java_file, encoding='utf-8') as f:
         source = f.read()
 
-    functions = [fn for fn in extract_functions(source) if has_sql(fn['body'])]
+    if args.include_sql_without_sink:
+        functions = [fn for fn in extract_functions(source) if has_sql_text(fn['body'])]
+    else:
+        functions = [fn for fn in extract_functions(source) if has_sql(fn['body'])]
 
     if not functions:
         print("No SQL-related functions found.")

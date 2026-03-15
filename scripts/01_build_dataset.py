@@ -6,11 +6,13 @@ Arguments:
     output_csv       Destination CSV file (columns: code_snippet, is_vulnerable)
     --n_total N      Target total number of entries after augmentation (default: no augmentation)
     --safe_pct F     Target percentage of safe entries, e.g. 50 for 50/50 (default: 50)
+    --seed N         Random seed for augmentation (default: 42)
 """
 
 import argparse
 import csv
 import os
+import random
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
@@ -27,6 +29,8 @@ def parse_args() -> argparse.Namespace:
                         help='Target total entries after augmentation (default: no augmentation)')
     parser.add_argument('--safe_pct', type=float, default=50.0,
                         help='Target %% of safe entries (default: 50)')
+    parser.add_argument('--seed', type=int, default=42,
+                        help='Random seed for augmentation (default: 42)')
     return parser.parse_args()
 
 
@@ -43,6 +47,7 @@ def deduplicate(entries: list) -> list:
 
 def main() -> None:
     args = parse_args()
+    random.seed(args.seed)
 
     entries = collect_entries(args.input_dir)
     entries = deduplicate(entries)
@@ -66,8 +71,10 @@ def main() -> None:
               f"— {args.safe_pct:.1f}% safe")
         print(f"Generating: {n_gen_vuln} vulnerable + {n_gen_safe} safe synthetic entries...")
 
-        augmented = generate(n_safe=n_gen_safe, n_vuln=n_gen_vuln)
+        augmented = generate(n_safe=n_gen_safe, n_vuln=n_gen_vuln, seed=args.seed)
         entries = deduplicate(entries + augmented)
+
+    random.shuffle(entries)
 
     os.makedirs(os.path.dirname(args.output_csv) or '.', exist_ok=True)
     with open(args.output_csv, 'w', newline='', encoding='utf-8') as f:

@@ -2,18 +2,22 @@
 Grid search over RNN hyperparameters.
 
 Arguments:
-    --x_seq         Path to X_seq.npy (default: data/processed/X_seq.npy)
-    --y             Path to y.npy (default: data/processed/y.npy)
+    --x_train       Path to X_train.npy (default: data/processed/X_train.npy)
+    --y_train       Path to y_train.npy (default: data/processed/y_train.npy)
+    --x_val         Path to X_val.npy (default: data/processed/X_val.npy)
+    --y_val         Path to y_val.npy (default: data/processed/y_val.npy)
     --stats         Path to stats.txt (default: data/processed/stats.txt)
     --output_csv    Path to save results (default: data/processed/grid_search_results.csv)
     --output_model  Path to save best model (default: data/processed/model_best.keras)
     --epochs        Max epochs per combination (default: 30)
     --batch_size    Batch size (default: 32)
+    --seed          Random seed (default: 42)
 """
 
 import argparse
 import itertools
 import os
+import random
 import sys
 from collections import Counter
 
@@ -21,7 +25,6 @@ import numpy as np
 import pandas as pd
 import tensorflow as tf
 from imblearn.over_sampling import RandomOverSampler
-from sklearn.model_selection import train_test_split
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
@@ -37,35 +40,46 @@ PARAM_GRID = {
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument('--x_seq', default='data/processed/X_seq.npy')
-    parser.add_argument('--y', default='data/processed/y.npy')
+    parser.add_argument('--x_train', default='data/processed/X_train.npy')
+    parser.add_argument('--y_train', default='data/processed/y_train.npy')
+    parser.add_argument('--x_val', default='data/processed/X_val.npy')
+    parser.add_argument('--y_val', default='data/processed/y_val.npy')
     parser.add_argument('--stats', default='data/processed/stats.txt')
     parser.add_argument('--output_csv', default='data/processed/grid_search_results.csv')
     parser.add_argument('--output_model', default='data/processed/model_best.keras')
     parser.add_argument('--epochs', type=int, default=30)
     parser.add_argument('--batch_size', type=int, default=32)
+    parser.add_argument('--seed', type=int, default=42)
     return parser.parse_args()
+
+
+def set_reproducible_seed(seed: int) -> None:
+    os.environ['PYTHONHASHSEED'] = str(seed)
+    random.seed(seed)
+    np.random.seed(seed)
+    tf.keras.utils.set_random_seed(seed)
 
 
 def main() -> None:
     args = parse_args()
+    set_reproducible_seed(args.seed)
 
-    X_seq = np.load(args.x_seq)
-    y = np.load(args.y)
+    X_train = np.load(args.x_train)
+    y_train = np.load(args.y_train)
+    X_val = np.load(args.x_val)
+    y_val = np.load(args.y_val)
 
     with open(args.stats) as f:
         stats = dict(line.strip().split('=') for line in f)
     vocab_size = int(stats['vocab_size'])
     maxlen = int(stats['maxlen'])
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X_seq, y, test_size=0.2, random_state=42, stratify=y
-    )
-    ros = RandomOverSampler(random_state=42)
-    X_train, y_train = ros.fit_resample(X_train, y_train)
+    ros = RandomOverSampler(random_state=args.seed)
+    X_train_balanced, y_train_balanced = ros.fit_resample(X_train, y_train)
 
-    print(f"Train: {len(X_train)} | Test: {len(X_test)}")
-    print(f"Distribution after oversampling: {Counter(y_train)}")
+    print(f"Train: {len(X_train_balanced)} | Val: {len(X_val)}")
+    print(f"Original train distribution: {Counter(y_train)}")
+    print(f"Distribution after oversampling: {Counter(y_train_balanced)}")
 
     keys = list(PARAM_GRID.keys())
     combinations = list(itertools.product(*PARAM_GRID.values()))
@@ -78,7 +92,7 @@ def main() -> None:
     ]
 
     results = []
-    best_val_acc = 0
+    best_metrics = None
     best_model = None
     best_params = None
 
@@ -95,10 +109,10 @@ def main() -> None:
         )
 
         history = model.fit(
-            X_train, y_train,
+            X_train_balanced, y_train_balanced,
             epochs=args.epochs,
             batch_size=args.batch_size,
-            validation_data=(X_test, y_test),
+            validation_data=(X_val, y_val),
             callbacks=callbacks,
             verbose=0,
         )
@@ -108,29 +122,26 @@ def main() -> None:
         epochs_done = len(history.history['val_loss'])
 
         print(f"val_acc={val_acc:.4f}  val_loss={val_loss:.4f}  epochs={epochs_done}")
+        current_metrics = (val_acc, -val_loss)
         results.append({**params, 'val_accuracy': val_acc, 'val_loss': val_loss, 'epochs': epochs_done})
 
-        if val_acc > best_val_acc and val_acc < 1.0:
-            best_val_acc = val_acc
+        if best_metrics is None or current_metrics > best_metrics:
+            best_metrics = current_metrics
             best_model = model
             best_params = params
 
-    if best_model is None:
-        df_tmp = pd.DataFrame(results)
-        best_row = df_tmp[df_tmp['val_accuracy'] == 1.0].sort_values('val_loss', ascending=False).iloc[0]
-        best_params = best_row[keys].to_dict()
-        print("Warning: all combinations reached 100% accuracy.")
-
-    df_results = pd.DataFrame(results).sort_values('val_accuracy', ascending=False)
+    df_results = pd.DataFrame(results).sort_values(['val_accuracy', 'val_loss'], ascending=[False, True])
     df_results.to_csv(args.output_csv, index=False)
 
+    if best_model is None:
+        raise RuntimeError("No model was trained.")
+
     print(f"\nBest params: {best_params}")
-    print(f"Best val_acc: {best_val_acc:.4f}")
+    print(f"Best val_acc: {best_metrics[0]:.4f}")
     print(f"\nTop 5:")
     print(df_results.head(5).to_string(index=False))
 
-    if best_model:
-        best_model.save(args.output_model)
+    best_model.save(args.output_model)
     print(f"\nBest model saved: {args.output_model}")
     print(f"Results saved: {args.output_csv}")
 

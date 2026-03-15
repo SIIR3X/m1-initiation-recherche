@@ -2,8 +2,8 @@
 Evaluate the best model on the held-out test set.
 
 Arguments:
-    --x_seq          Path to X_seq.npy (default: data/processed/X_seq.npy)
-    --y              Path to y.npy (default: data/processed/y.npy)
+    --x_test         Path to X_test.npy (default: data/processed/X_test.npy)
+    --y_test         Path to y_test.npy (default: data/processed/y_test.npy)
     --model          Path to the best model (default: data/processed/model_best.keras)
     --output_report  Path to save the text report (default: data/processed/evaluation_report.txt)
     --output_plot    Path to save the confusion matrix (default: data/processed/confusion_matrix.png)
@@ -19,15 +19,14 @@ import tensorflow as tf
 from sklearn.metrics import (accuracy_score, classification_report,
                              confusion_matrix, f1_score, precision_score,
                              recall_score)
-from sklearn.model_selection import train_test_split
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument('--x_seq', default='data/processed/X_seq.npy')
-    parser.add_argument('--y', default='data/processed/y.npy')
+    parser.add_argument('--x_test', default='data/processed/X_test.npy')
+    parser.add_argument('--y_test', default='data/processed/y_test.npy')
     parser.add_argument('--model', default='data/processed/model_best.keras')
     parser.add_argument('--output_report', default='data/processed/evaluation_report.txt')
     parser.add_argument('--output_plot', default='data/processed/confusion_matrix.png')
@@ -56,12 +55,8 @@ def plot_confusion_matrix(cm: np.ndarray, output_path: str) -> None:
 def main() -> None:
     args = parse_args()
 
-    X_seq = np.load(args.x_seq)
-    y = np.load(args.y)
-
-    _, X_test, _, y_test = train_test_split(
-        X_seq, y, test_size=0.2, random_state=42, stratify=y
-    )
+    X_test = np.load(args.x_test)
+    y_test = np.load(args.y_test)
 
     model = tf.keras.models.load_model(args.model)
     y_prob = model.predict(X_test, verbose=0).flatten()

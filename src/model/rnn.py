@@ -28,7 +28,7 @@ def build_model(
         A compiled Keras Sequential model.
     """
     model = tf.keras.Sequential([
-        tf.keras.layers.Embedding(input_dim=vocab_size + 1, output_dim=embedding_dim),
+        tf.keras.layers.Embedding(input_dim=vocab_size, output_dim=embedding_dim),
         tf.keras.layers.SimpleRNN(rnn_units),
         tf.keras.layers.Dropout(dropout),
         tf.keras.layers.Dense(1, activation='sigmoid'),
