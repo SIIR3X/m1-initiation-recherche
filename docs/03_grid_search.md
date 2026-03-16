@@ -1,63 +1,72 @@
-# 03 - Grid Search
+# 03 - Entrainement et grid search
 
-## Ce que fait ce script
+## But
 
-Ce script est le coeur de la pipeline d'entraînement. Il construit, entraîne et compare plusieurs configurations du modèle RNN pour trouver les meilleurs hyperparamètres. Il regroupe trois étapes : la construction du modèle, l'entraînement, et la sélection automatique de la meilleure configuration.
+Ce script entraine plusieurs versions du modele RNN et choisit la meilleure sur
+le split de validation.
 
-## Etapes principales
+Il lit directement les fichiers produits par l etape 02 :
 
-### Construction du modèle
+- `X_train.npy`, `y_train.npy`
+- `X_val.npy`, `y_val.npy`
+- `stats.txt`
 
-Pour chaque combinaison d'hyperparamètres, un nouveau modèle RNN est construit avec l'architecture suivante :
+## Architecture testee
 
-1. **Embedding** : transforme chaque token (entier) en un vecteur dense. C'est la représentation vectorielle du vocabulaire.
-2. **SimpleRNN** : couche récurrente qui lit la séquence token par token et maintient un état caché.
-3. **Dropout** : désactive aléatoirement des neurones pendant l'entraînement pour éviter le sur-apprentissage.
-4. **Dense(1, sigmoid)** : couche de sortie, produit une probabilité entre 0 et 1.
+Chaque modele suit la meme structure :
 
-Le modèle est compilé avec l'optimiseur `adam` et la fonction de perte `binary_crossentropy`.
+1. `Embedding`
+2. `SimpleRNN`
+3. `Dropout`
+4. `Dense(1, sigmoid)`
 
-### Préparation des données
+Le modele prend en entree une petite sequence de tokens structurels et renvoie
+une probabilite de vulnerabilite.
 
-- **Split train/test** : 80% pour l'entraînement, 20% pour le test (stratifié).
-- **Oversampling** : un `RandomOverSampler` est appliqué sur le jeu d'entraînement pour garantir l'équilibre des classes, même si le dataset a déjà été construit avec un ratio cible via `--safe_pct`.
+## Ce que fait le script
 
-### Entraînement
+1. Charger train, validation et metadonnees.
+2. Lire `vocab_size` et `maxlen` depuis `stats.txt`.
+3. Reequilibrer le train avec `RandomOverSampler`.
+4. Tester toutes les combinaisons de la grille.
+5. Entraîner chaque modele avec `EarlyStopping` et `ReduceLROnPlateau`.
+6. Garder le meilleur selon `val_accuracy`, puis `val_loss`.
 
-Chaque modèle est entraîné avec deux callbacks :
-- `EarlyStopping(patience=5)` : arrête si la val_loss ne s'améliore plus, restaure les meilleurs poids.
-- `ReduceLROnPlateau(patience=3)` : réduit le learning rate si la val_loss stagne.
+## Grille testee
 
-### Sélection du meilleur modèle
-
-La combinaison avec la meilleure `val_accuracy` (strictement inférieure à 100%) est retenue. Si toutes atteignent 100%, on prend celle avec la `val_loss` la plus élevée (la moins sur-apprise).
-
-## Grille de paramètres
-
-| Paramètre | Valeurs testées |
+| Parametre | Valeurs |
 |---|---|
-| `embedding_dim` | 32, 64 |
-| `rnn_units` | 32, 64 |
-| `dropout` | 0.3, 0.4, 0.5 |
+| `embedding_dim` | `32`, `64` |
+| `rnn_units` | `32`, `64` |
+| `dropout` | `0.3`, `0.4`, `0.5` |
 
-Soit **12 combinaisons** au total.
-
-## Utilisation
-
-```bash
-python 03_grid_search.py
-python 03_grid_search.py --epochs 20 --batch_size 64
-```
+Soit `12` combinaisons.
 
 ## Fichiers produits
 
 | Fichier | Description |
 |---|---|
-| `grid_search_results.csv` | Résultats de toutes les combinaisons triés par val_accuracy |
-| `model_best.keras` | Le modèle avec les meilleurs hyperparamètres, prêt à être évalué |
+| `grid_search_results.csv` | une ligne par combinaison |
+| `model_best.keras` | meilleur modele sur validation |
 
-## Modules utilisés
+## Utilisation
 
-- `src/model/rnn.py` : construction et compilation du modèle RNN
-- `sklearn.model_selection` : split train/test stratifié
-- `imblearn.over_sampling` : rééquilibrage des classes
+```bash
+python scripts/03_grid_search.py
+python scripts/03_grid_search.py --epochs 20 --batch_size 64
+```
+
+## Parametres utiles
+
+| Argument | Role | Defaut |
+|---|---|---|
+| `--epochs` | nombre max d epochs | `30` |
+| `--batch_size` | taille de batch | `32` |
+| `--seed` | seed globale | `42` |
+| `--output_csv` | resultats du grid search | `data/processed/grid_search_results.csv` |
+| `--output_model` | modele retenu | `data/processed/model_best.keras` |
+
+## Modules relies
+
+- `scripts/03_grid_search.py`
+- `src/model/rnn.py`

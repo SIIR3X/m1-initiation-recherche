@@ -1,57 +1,69 @@
 # 02 - Tokenisation du dataset
 
-## Ce que fait ce script
+## But
 
-Ce script prend le fichier CSV produit par `01_build_dataset.py` et transforme chaque snippet de code Java en une **séquence de nombres** que le modèle RNN peut lire. Un réseau de neurones ne comprend pas du texte directement, il a besoin de chiffres.
+Ce script transforme `dataset.csv` en sequences entieres pour le RNN.
+La pipeline n utilise pas le code Java brut. Elle utilise une representation
+structurelle compacte du flux SQL local. La regle reste :
+- vulnerable si la methode execute un SQL tainted
+- safe sinon
 
-## Etapes principales
+## Etapes
 
-- **Préprocesser le code** : avant de tokeniser, le code est normalisé. Les éléments significatifs pour détecter une injection SQL sont remplacés par des tokens symboliques (voir tableau ci-dessous). Cela réduit le vocabulaire et aide le modèle à repérer les patterns importants.
+1. Lire `code_snippet` et `is_vulnerable`.
+2. Convertir chaque methode en tokens structurels.
+3. Ignorer les snippets sans signal SQL utile.
+4. Creer les splits `train`, `val`, `test`.
+5. Encoder les tokens avec un vocabulaire deterministe.
+6. Padder les sequences a `maxlen`.
 
-- **Construire le vocabulaire** : le script parcourt tous les snippets préprocessés et attribue un identifiant entier à chaque mot unique. C'est ce qu'on appelle le **tokenizer**.
+## Table des tokens
 
-- **Convertir en séquences** : chaque snippet devient une liste d'entiers. Par exemple `["createStatement", "DOT", "executeQuery"]` devient `[42, 7, 15]`.
-
-- **Padder les séquences** : toutes les séquences sont alignées à la même longueur (`maxlen`, par défaut 150). Les séquences trop courtes sont complétées par des zéros, les trop longues sont tronquées.
-
-- **Sauvegarder** : les matrices et le tokenizer sont sauvegardés pour être utilisés lors de l'entraînement et de la prédiction.
-
-## Tokens symboliques
-
-| Token | Remplace | Signal |
+| Token | Sens | Signal |
 |---|---|---|
-| `SQL_SELECT_PARAM` | Chaîne contenant `SELECT` **et** un `?` | Requête SELECT paramétrée → safe |
-| `SQL_INSERT_PARAM` | Chaîne contenant `INSERT` **et** un `?` | Requête INSERT paramétrée → safe |
-| `SQL_UPDATE_PARAM` | Chaîne contenant `UPDATE` **et** un `?` | Requête UPDATE paramétrée → safe |
-| `SQL_DELETE_PARAM` | Chaîne contenant `DELETE` **et** un `?` | Requête DELETE paramétrée → safe |
-| `SQL_SELECT` | Chaîne contenant `SELECT` sans `?` | Requête statique ou concaténée |
-| `SQL_INSERT` | Chaîne contenant `INSERT` sans `?` | Requête statique ou concaténée |
-| `SQL_UPDATE` | Chaîne contenant `UPDATE` sans `?` | Requête statique ou concaténée |
-| `SQL_DELETE` | Chaîne contenant `DELETE` sans `?` | Requête statique ou concaténée |
-| `CONCAT` | L'opérateur `+` | Concaténation → signal de vulnérabilité |
-| `STR` | Toute chaîne entre guillemets restante | Littéral de chaîne |
-| `NUM` | Tout nombre littéral | `1`, `42` |
-| `DOT` | Le caractère `.` | `stmt.executeQuery()` |
+| `METHOD_START` | debut de sequence | borne de debut |
+| `METHOD_END` | fin de sequence | borne de fin |
+| `SQL_STRING_SAFE` | variable SQL locale sans concat dangereuse | SQL construit proprement |
+| `SQL_STRING_TAINTED` | variable SQL locale construite par concat, format ou builder | SQL tainted |
+| `PREPARE_SAFE` | `prepareStatement(...)` recoit un SQL safe | preparation sure |
+| `PREPARE_TAINTED` | `prepareStatement(...)` recoit un SQL tainted | preparation a risque |
+| `BIND_PARAM` | appel `setXxx(...)` | liaison de parametres |
+| `BATCH_SAFE` | `addBatch(...)` ajoute un SQL safe | batch sans risque |
+| `BATCH_TAINTED` | `addBatch(...)` ajoute un SQL tainted | batch a risque |
+| `EXEC_SAFE` | `execute...(...)` execute un SQL safe | execution sure |
+| `EXEC_TAINTED` | `execute...(...)` execute un SQL tainted | signal direct de faille |
+| `EXEC_UNKNOWN` | payload execute non resolu | cas ambigu |
+| `NO_SQL_EXEC` | du SQL existe mais rien n est execute | cas safe sans sink |
 
-> **Note** : la distinction `SQL_X_PARAM` / `SQL_X` est le signal structurel clé. Elle est détectée **avant** que le `?` soit consommé par d'autres substitutions, ce qui garantit que l'information n'est pas perdue.
+## Exemples de patterns
 
-## Utilisation
-
-```bash
-python 02_tokenize_dataset.py <dataset.csv>
-python 02_tokenize_dataset.py <dataset.csv> --maxlen 200
-```
+- `METHOD_START SQL_STRING_TAINTED EXEC_TAINTED METHOD_END` : vulnerable
+- `METHOD_START SQL_STRING_SAFE PREPARE_SAFE BIND_PARAM EXEC_SAFE METHOD_END` : safe
+- `METHOD_START SQL_STRING_TAINTED NO_SQL_EXEC METHOD_END` : safe ici
 
 ## Fichiers produits
 
 | Fichier | Description |
 |---|---|
-| `X_seq.npy` | Matrice de séquences entières, forme `(n_samples, maxlen)` |
-| `y.npy` | Labels, forme `(n_samples,)` |
-| `tokenizer.pkl` | Le tokenizer sauvegardé, nécessaire pour la prédiction |
-| `stats.txt` | Taille du vocabulaire, maxlen, nombre de samples |
+| `X_train.npy`, `X_val.npy`, `X_test.npy` | sequences encodees |
+| `y_train.npy`, `y_val.npy`, `y_test.npy` | labels |
+| `train_idx.npy`, `val_idx.npy`, `test_idx.npy` | indices de split |
+| `tokenizer.pkl` | vocabulaire deterministe |
+| `split_manifest.csv` | split et texte preprocesse |
+| `stats.txt` | `vocab_size`, `maxlen`, tailles, seed |
 
-## Modules utilisés
+## Utilisation
 
-- `src/preprocessing/code.py` : normalisation symbolique du code Java
-- `src/dataset/tokenizer.py` : construction du vocabulaire et encodage des séquences
+```bash
+python scripts/02_tokenize_dataset.py <dataset.csv>
+python scripts/02_tokenize_dataset.py <dataset.csv> --maxlen 150 --seed 42
+```
+## Parametres utiles
+
+| Argument | Role | Defaut |
+|---|---|---|
+| `--maxlen` | longueur apres padding | `150` |
+| `--seed` | seed du split | `42` |
+| `--train_size` | ratio train | `0.7` |
+| `--val_size` | ratio validation | `0.1` |
+| `--test_size` | ratio test | `0.2` |

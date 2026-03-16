@@ -10,19 +10,20 @@ Arguments:
     --test_size F  Test split ratio (default: 0.2)
 """
 
+from __future__ import annotations
+
 import argparse
 import csv
 import os
 import sys
 
 import numpy as np
-import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from src.preprocessing.code import preprocess
-from src.dataset.tokenizer import build_tokenizer, encode, save_tokenizer
 from src.dataset.splits import structural_group_id, stratified_group_split
+from src.dataset.tokenizer import build_tokenizer, encode, save_tokenizer
+from src.preprocessing.code import preprocess
 
 
 def parse_args() -> argparse.Namespace:
@@ -41,13 +42,30 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _load_rows(path: str) -> tuple[list[str], np.ndarray, int]:
+    snippets: list[str] = []
+    labels: list[int] = []
+    dropped = 0
+
+    with open(path, newline='', encoding='utf-8') as f:
+        for row in csv.DictReader(f):
+            snippet = row['code_snippet']
+            processed = preprocess(snippet)
+            if not processed:
+                dropped += 1
+                continue
+            snippets.append(snippet)
+            labels.append(int(row['is_vulnerable']))
+
+    return snippets, np.asarray(labels, dtype=int), dropped
+
+
 def main() -> None:
     args = parse_args()
 
-    df = pd.read_csv(args.dataset_csv)
-    texts = df['code_snippet'].apply(preprocess).tolist()
-    y = df['is_vulnerable'].astype(int).values
-    groups = [f"{label}:{structural_group_id(snippet)}" for snippet, label in zip(texts, y)]
+    raw_snippets, y, dropped = _load_rows(args.dataset_csv)
+    texts = [preprocess(snippet) for snippet in raw_snippets]
+    groups = [f"{label}:{structural_group_id(snippet)}" for snippet, label in zip(raw_snippets, y)]
     split_indices = stratified_group_split(
         y,
         groups,
@@ -75,34 +93,40 @@ def main() -> None:
 
     split_manifest_path = os.path.join(output_dir, 'split_manifest.csv')
     with open(split_manifest_path, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=['index', 'split', 'group_id', 'is_vulnerable'])
+        writer = csv.DictWriter(
+            f,
+            fieldnames=['index', 'split', 'group_id', 'is_vulnerable', 'preprocessed'],
+        )
         writer.writeheader()
         index_to_split = {idx: 'train' for idx in split_indices.train}
         index_to_split.update({idx: 'val' for idx in split_indices.val})
         index_to_split.update({idx: 'test' for idx in split_indices.test})
-        for idx, (group_id, label) in enumerate(zip(groups, y)):
+        for idx, (group_id, label, text) in enumerate(zip(groups, y, texts)):
             writer.writerow({
                 'index': idx,
                 'split': index_to_split[idx],
                 'group_id': group_id,
                 'is_vulnerable': int(label),
+                'preprocessed': text,
             })
 
     vocab_size = len(tokenizer.word_index) + 1
     stats = (
         f"vocab_size={vocab_size}\n"
         f"maxlen={args.maxlen}\n"
-        f"n_samples={len(df)}\n"
+        f"n_samples={len(texts)}\n"
         f"n_vulnerable={int(y.sum())}\n"
+        f"n_dropped_empty={dropped}\n"
         f"train_samples={len(split_indices.train)}\n"
         f"val_samples={len(split_indices.val)}\n"
         f"test_samples={len(split_indices.test)}\n"
         f"seed={args.seed}\n"
     )
-    with open(os.path.join(output_dir, 'stats.txt'), 'w') as f:
+    with open(os.path.join(output_dir, 'stats.txt'), 'w', encoding='utf-8') as f:
         f.write(stats)
 
-    print(f"Samples: {len(df)} ({int(y.sum())} vulnerable, {int((y == 0).sum())} safe)")
+    print(f"Samples: {len(texts)} ({int(y.sum())} vulnerable, {int((y == 0).sum())} safe)")
+    print(f"Dropped empty snippets: {dropped}")
     print(f"Vocab size: {vocab_size}")
     print(f"Splits: train={len(split_indices.train)} val={len(split_indices.val)} test={len(split_indices.test)}")
     print(f"Output: {output_dir}")

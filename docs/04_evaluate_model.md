@@ -1,43 +1,67 @@
-# 04 - Evaluation du modèle
+# 04 - Evaluation du modele
 
-## Ce que fait ce script
+## But
 
-Ce script évalue le meilleur modèle trouvé par `03_grid_search.py` sur le jeu de test. Il produit un rapport de métriques et une matrice de confusion.
+Ce script evalue le meilleur modele sur le split de test deja cree a l etape 02.
 
-## Etapes principales
+Il ne refait aucun split. Il charge directement :
 
-- **Charger les données** : charge `X_seq.npy` et `y.npy`.
+- `X_test.npy`
+- `y_test.npy`
+- `model_best.keras`
 
-- **Isoler le jeu de test** : le même split que dans `03_grid_search.py` est reproduit (même `random_state=42`, même proportion 80/20). Cela garantit que le modèle est évalué sur des données qu'il n'a jamais vues pendant l'entraînement.
+## Ce que fait le script
 
-- **Prédire** : le modèle produit une probabilité entre 0 et 1 pour chaque exemple. Un seuil de 0.5 est appliqué pour obtenir la classe prédite (0 = sûr, 1 = vulnérable).
+1. Charger les donnees du split test.
+2. Charger le modele Keras sauvegarde.
+3. Predire une probabilite pour chaque sample.
+4. Appliquer un seuil de `0.5`.
+5. Calculer les metriques classiques.
+6. Sauvegarder un rapport texte et une matrice de confusion.
 
-- **Calculer les métriques** :
-  - **Accuracy** : proportion de prédictions correctes.
-  - **Precision** : parmi les cas prédits vulnérables, combien le sont vraiment.
-  - **Recall** : parmi les cas réellement vulnérables, combien ont été détectés.
-  - **F1-score** : moyenne harmonique de la precision et du recall. C'est la métrique la plus importante sur un dataset déséquilibré.
+## Metriques calculees
 
-- **Matrice de confusion** : tableau 2x2 qui montre les vrais positifs, faux positifs, vrais négatifs et faux négatifs. Sauvegardée en PNG.
+- `accuracy`
+- `precision`
+- `recall`
+- `f1-score`
+- `classification_report`
+- `confusion_matrix`
 
-- **Sauvegarder le rapport** : les métriques et le classification report complet sont écrits dans un fichier texte.
+Convention :
 
-## Utilisation
+- `0` = safe
+- `1` = vulnerable
 
-```bash
-python 04_evaluate_model.py
-python 04_evaluate_model.py --model data/processed/model_best.keras
-```
+## Lecture rapide de la matrice de confusion
+
+- vrai negatif : safe predit safe
+- faux positif : safe predit vulnerable
+- faux negatif : vulnerable predit safe
+- vrai positif : vulnerable predit vulnerable
+
+Dans ce projet, les faux negatifs sont souvent les plus sensibles.
 
 ## Fichiers produits
 
 | Fichier | Description |
 |---|---|
-| `evaluation_report.txt` | Métriques et classification report complet |
-| `confusion_matrix.png` | Matrice de confusion visualisée |
+| `evaluation_report.txt` | metriques et rapport detaille |
+| `confusion_matrix.png` | image de la matrice de confusion |
 
-## Modules utilisés
+## Utilisation
 
-- `sklearn.metrics` : accuracy, precision, recall, F1, matrice de confusion
-- `sklearn.model_selection` : reproduction du split train/test
-- `matplotlib` : visualisation de la matrice de confusion
+```bash
+python scripts/04_evaluate_model.py
+python scripts/04_evaluate_model.py --model data/processed/model_best.keras
+```
+
+## Parametres utiles
+
+| Argument | Role | Defaut |
+|---|---|---|
+| `--x_test` | sequences du split test | `data/processed/X_test.npy` |
+| `--y_test` | labels du split test | `data/processed/y_test.npy` |
+| `--model` | modele a evaluer | `data/processed/model_best.keras` |
+| `--output_report` | rapport texte | `data/processed/evaluation_report.txt` |
+| `--output_plot` | image de confusion | `data/processed/confusion_matrix.png` |

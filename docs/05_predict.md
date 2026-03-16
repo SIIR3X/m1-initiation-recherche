@@ -1,48 +1,55 @@
-# 05 - Prédiction
+# 05 - Prediction sur un fichier Java
 
-## Ce que fait ce script
+## But
 
-Ce script prend un fichier Java en entrée et prédit si chacune de ses fonctions contient une injection SQL. C'est le point d'entrée final de la pipeline, celui qu'on utilise en pratique pour analyser du code.
+Ce script analyse un fichier Java methode par methode avec le modele entraine.
+Il reutilise la meme chaine que pendant l entrainement :
+1. extraction des methodes
+2. preprocessing structurel
+3. tokenisation deterministe
+4. padding
+5. prediction
 
-## Etapes principales
+## Ce que fait le script
 
-- **Extraire les fonctions** : le script lit le fichier Java et extrait toutes les méthodes qui contiennent du code SQL (présence d'un mot-clé SQL et d'un appel `execute`). Les fonctions sans SQL sont ignorées.
+1. Lire le fichier Java.
+2. Extraire ses methodes.
+3. Garder les methodes SQL.
+4. Convertir chaque corps en tokens structurels.
+5. Encoder avec `tokenizer.pkl`.
+6. Predire avec `model_best.keras`.
+7. Afficher un tableau lisible.
 
-- **Préprocesser** : chaque corps de fonction est normalisé avec les mêmes tokens symboliques que lors de l'entraînement (`SQL_SELECT_PARAM`, `SQL_SELECT`, `CONCAT`, etc.). C'est indispensable pour que le modèle reconnaisse les patterns.
+## Filtrage des methodes
 
-- **Tokeniser et padder** : le texte normalisé est converti en séquence d'entiers avec le tokenizer sauvegardé lors de l'étape `02_tokenize_dataset.py`, puis aligné à la même longueur (`maxlen`).
+- par defaut, on garde les methodes avec SQL et sink d execution
+- avec `--include_sql_without_sink`, on garde aussi les methodes qui contiennent
+  du texte SQL sans `execute...(...)`
+Ce second mode est utile pour les cas `NO_SQL_EXEC`.
 
-- **Prédire** : le modèle produit un score entre 0 et 1 pour chaque fonction. Un score supérieur ou égal à 0.5 est considéré comme vulnérable.
+## Lecture des scores
 
-- **Afficher les résultats** : un tableau est affiché avec le nom de la fonction, le pourcentage de vulnérabilité, le pourcentage de sécurité, et le verdict (`SAFE` ou `VULNERABLE`). Si des annotations sont présentes dans le fichier Java (voir ci-dessous), les colonnes `Ground Truth` et `Status` sont ajoutées, ainsi qu'un score d'accuracy final.
+- score proche de `1` : vulnerable
+- score proche de `0` : safe
+- seuil de decision : `0.5`
 
-## Annotations de vérité terrain
+## Annotations optionnelles
 
-Pour comparer les prédictions à la réalité, on peut annoter les méthodes Java avec un commentaire `// @safe` ou `// @vulnerable` sur la ligne précédant la signature :
+Le script reconnait :
 
-```java
-// @safe
-public User getUserById(Connection conn, int userId) throws SQLException { ... }
+- `// @safe`
+- `// @vulnerable`
+Si ces annotations sont presentes, il affiche aussi :
 
-// @vulnerable
-public User loginUser(Connection conn, String username, String password) throws SQLException { ... }
-```
+- la verite terrain
+- le statut `OK` ou `WRONG`
+- une accuracy finale
 
-Le script détecte automatiquement ces annotations et adapte l'affichage en conséquence.
+## Exemple de patterns
 
-## Utilisation
-
-```bash
-# Fichier par défaut (data/samples/TestFunctions.java)
-make predict
-
-# Fichier spécifique
-make predict FILE=chemin/vers/fichier.java
-
-# Directement
-python 05_predict.py chemin/vers/fichier.java
-python 05_predict.py chemin/vers/fichier.java --model data/processed/model_best.keras
-```
+- `SQL_STRING_TAINTED EXEC_TAINTED` : tres probablement vulnerable
+- `SQL_STRING_SAFE PREPARE_SAFE BIND_PARAM EXEC_SAFE` : tres probablement safe
+- `SQL_STRING_TAINTED NO_SQL_EXEC` : safe dans cette pipeline
 
 ## Fichiers requis
 
@@ -52,24 +59,17 @@ python 05_predict.py chemin/vers/fichier.java --model data/processed/model_best.
 | `tokenizer.pkl` | `02_tokenize_dataset.py` |
 | `stats.txt` | `02_tokenize_dataset.py` |
 
-## Résultats sur `data/samples/TestFunctions.java`
+## Utilisation
 
-Comparaison entre le modèle **sans augmentation** (Juliet seul, ~80% vulnérables) et **avec augmentation** (5000 entrées, 50/50) :
+```bash
+make predict
+make predict FILE=chemin/vers/fichier.java
+python scripts/05_predict.py chemin/vers/fichier.java
+python scripts/05_predict.py chemin/vers/fichier.java --include_sql_without_sink
+```
+## Modules relies
 
-| Fonction | Ground Truth | Sans augmentation | Avec augmentation |
-|---|---|---|---|
-| `getUserById` | SAFE | VULNERABLE (99.7%)  | SAFE (4.1%)  |
-| `updateUserEmail` | SAFE | VULNERABLE (98.5%)  | SAFE (0.5%)  |
-| `deleteUserById` | SAFE | VULNERABLE (100.0%)  | SAFE (1.0%)  |
-| `searchProductsByCategory` | SAFE | VULNERABLE (100.0%)  | SAFE (1.1%)  |
-| `loginUser` | VULNERABLE | SAFE (34.3%)  | VULNERABLE (99.9%)  |
-| `searchUsersByName` | VULNERABLE | VULNERABLE (85.3%)  | VULNERABLE (99.5%)  |
-| `deleteUserByUsername` | VULNERABLE | SAFE (6.9%)  | VULNERABLE (99.8%)  |
-| `getProductByName` | VULNERABLE | VULNERABLE (86.0%)  | VULNERABLE (97.0%)  |
-| **Accuracy** | | **2/8 (25%)** | **8/8 (100%)** |
-
-## Modules utilisés
-
-- `src/parsing/java.py` : extraction des fonctions Java et lecture des annotations `@safe`/`@vulnerable`
-- `src/preprocessing/code.py` : normalisation symbolique du code
-- `src/dataset/tokenizer.py` : chargement du tokenizer et encodage des séquences
+- `scripts/05_predict.py`
+- `src/parsing/java.py`
+- `src/preprocessing/code.py`
+- `src/dataset/tokenizer.py`

@@ -71,8 +71,28 @@ def main() -> None:
               f"— {args.safe_pct:.1f}% safe")
         print(f"Generating: {n_gen_vuln} vulnerable + {n_gen_safe} safe synthetic entries...")
 
-        augmented = generate(n_safe=n_gen_safe, n_vuln=n_gen_vuln, seed=args.seed)
-        entries = deduplicate(entries + augmented)
+        extra_seed = 0
+        while n_gen_safe > 0 or n_gen_vuln > 0:
+            augmented = generate(
+                n_safe=n_gen_safe,
+                n_vuln=n_gen_vuln,
+                seed=args.seed + extra_seed,
+            )
+            before = len(entries)
+            entries = deduplicate(entries + augmented)
+
+            n_safe = sum(1 for e in entries if not e['is_vulnerable'])
+            n_vuln = sum(1 for e in entries if e['is_vulnerable'])
+            n_gen_safe = max(0, target_safe - n_safe)
+            n_gen_vuln = max(0, target_vuln - n_vuln)
+            extra_seed += 1
+
+            if len(entries) == before:
+                break
+
+        if n_gen_safe > 0 or n_gen_vuln > 0:
+            print(f"Warning: could not fully reach target after deduplication "
+                  f"({n_gen_vuln} vulnerable + {n_gen_safe} safe still missing).")
 
     random.shuffle(entries)
 
