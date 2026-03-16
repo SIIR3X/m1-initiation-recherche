@@ -33,6 +33,7 @@ class ExprState:
 
     sql: bool = False
     tainted: bool = False
+    literal: bool = False
 
 
 EMPTY_STATE = ExprState()
@@ -43,6 +44,7 @@ def merge_states(states: List[ExprState]) -> ExprState:
     return ExprState(
         sql=any(state.sql for state in states),
         tainted=any(state.tainted for state in states),
+        literal=bool(states) and all(state.literal for state in states),
     )
 
 
@@ -54,11 +56,14 @@ def expr_state(
     """Read the state of one expression."""
     expr = strip_wrapping_parens(expr)
 
-    if not expr or expr == 'null' or is_literalish(expr):
+    if not expr:
+        return EMPTY_STATE
+
+    if expr == 'null' or is_literalish(expr):
         literal = string_literal_value(expr)
         if literal is None:
-            return EMPTY_STATE
-        return ExprState(sql=contains_sql(literal), tainted=False)
+            return ExprState(literal=True)
+        return ExprState(sql=contains_sql(literal), tainted=False, literal=True)
 
     direct_var = SIMPLE_VAR.fullmatch(expr)
     if direct_var:
@@ -83,9 +88,13 @@ def expr_state(
             return EMPTY_STATE
         base = expr_state(args[0], var_state, builder_state)
         extra_states = [expr_state(arg, var_state, builder_state) for arg in args[1:]]
-        dynamic_piece = any(not is_literalish(arg) for arg in args[1:])
+        dynamic_piece = any(not state.literal for state in extra_states)
         merged = merge_states([base] + extra_states)
-        return ExprState(sql=merged.sql, tainted=merged.tainted or dynamic_piece)
+        return ExprState(
+            sql=merged.sql,
+            tainted=merged.tainted or dynamic_piece,
+            literal=merged.literal and not dynamic_piece,
+        )
 
     qmark = find_top_level(expr, '?')
     if qmark != -1:
@@ -99,9 +108,13 @@ def expr_state(
     parts = [part for part in split_top_level(expr, '+') if part]
     if len(parts) > 1:
         states = [expr_state(part, var_state, builder_state) for part in parts]
-        dynamic_piece = any(not is_literalish(part) for part in parts)
+        dynamic_piece = any(not state.literal for state in states)
         merged = merge_states(states)
-        return ExprState(sql=merged.sql, tainted=merged.tainted or dynamic_piece)
+        return ExprState(
+            sql=merged.sql,
+            tainted=merged.tainted or dynamic_piece,
+            literal=merged.literal and not dynamic_piece,
+        )
 
     return EMPTY_STATE
 
@@ -110,7 +123,7 @@ def _remember_state(target: Dict[str, ExprState], name: str, state: ExprState) -
     current = target.get(name)
     if current == state:
         return False
-    if not state.sql and not state.tainted and current is None:
+    if not state.sql and not state.tainted and not state.literal and current is None:
         return False
     target[name] = state
     return True
@@ -154,7 +167,8 @@ def build_maps(code: str) -> Tuple[Dict[str, ExprState], Dict[str, ExprState], D
             arg_state = expr_state(arg, var_state, builder_state)
             next_state = ExprState(
                 sql=current.sql or arg_state.sql,
-                tainted=current.tainted or arg_state.tainted or not is_literalish(arg),
+                tainted=current.tainted or arg_state.tainted or not arg_state.literal,
+                literal=current.literal and arg_state.literal,
             )
             changed |= _remember_state(builder_state, name, next_state)
 

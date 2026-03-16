@@ -1,72 +1,79 @@
 # 03 - Entrainement et grid search
 
 ## But
+Cette etape entraine plusieurs modeles recurrentiels et garde le meilleur selon
+une priorite simple :
+- robustesse sur `data/samples/TestFunctions.java`
+- puis `val_accuracy`
+- puis `val_loss`
 
-Ce script entraine plusieurs versions du modele RNN et choisit la meilleure sur
-le split de validation.
+Dans la version finale, la famille retenue est `LSTM`.
 
-Il lit directement les fichiers produits par l etape 02 :
-
+## Entree
 - `X_train.npy`, `y_train.npy`
 - `X_val.npy`, `y_val.npy`
 - `stats.txt`
 
-## Architecture testee
-
-Chaque modele suit la meme structure :
-
-1. `Embedding`
-2. `SimpleRNN`
+## Architecture finale
+Chaque modele suit cette structure :
+1. `Embedding(mask_zero=True)`
+2. `LSTM`
 3. `Dropout`
 4. `Dense(1, sigmoid)`
 
-Le modele prend en entree une petite sequence de tokens structurels et renvoie
-une probabilite de vulnerabilite.
+Le padding est masque, donc le `LSTM` ne lit pas les zeros ajoutes a droite.
 
 ## Ce que fait le script
-
-1. Charger train, validation et metadonnees.
-2. Lire `vocab_size` et `maxlen` depuis `stats.txt`.
-3. Reequilibrer le train avec `RandomOverSampler`.
-4. Tester toutes les combinaisons de la grille.
-5. Entraîner chaque modele avec `EarlyStopping` et `ReduceLROnPlateau`.
-6. Garder le meilleur selon `val_accuracy`, puis `val_loss`.
+1. Charger `train` et `val`.
+2. Lire `vocab_size` et `maxlen`.
+3. Reequilibrer `train` avec `RandomOverSampler`.
+4. Tester la grille d hyperparametres.
+5. Utiliser `EarlyStopping` et `ReduceLROnPlateau`.
+6. Garder le meilleur selon la suite de robustesse, puis `val_accuracy`, puis `val_loss`.
 
 ## Grille testee
-
 | Parametre | Valeurs |
 |---|---|
 | `embedding_dim` | `32`, `64` |
 | `rnn_units` | `32`, `64` |
 | `dropout` | `0.3`, `0.4`, `0.5` |
 
-Soit `12` combinaisons.
+Cela fait `12` combinaisons.
+
+## Choix pratiques retenus
+La commande `make grid_search` lance :
+- `cell_type=lstm`
+- `epochs=12`
+- `batch_size=2048`
+
+Le script accepte encore `simple_rnn`, mais ce n est plus le choix de reference.
+
+## Point important
+Le score de validation interne reste utile, mais la robustesse finale est aussi
+verifiee sur `data/samples/TestFunctions.java`. Ce fichier contient les motifs
+qui comptent vraiment pour le projet :
+- SQL vulnerable avec concat, alias, format, builder, batch
+- SQL safe avec `PreparedStatement`
+- SQL construit sans execution
+- methodes `NO_SQL`
+
+Le script calcule donc aussi :
+- `robustness_accuracy`
+- la liste des methodes encore en erreur
+
+Le modele final est choisi selon :
+1. `robustness_accuracy`
+2. `val_accuracy`
+3. `val_loss`
 
 ## Fichiers produits
-
 | Fichier | Description |
 |---|---|
 | `grid_search_results.csv` | une ligne par combinaison |
-| `model_best.keras` | meilleur modele sur validation |
+| `model_best.keras` | meilleur modele sauvegarde |
 
 ## Utilisation
-
 ```bash
-python scripts/03_grid_search.py
-python scripts/03_grid_search.py --epochs 20 --batch_size 64
+python scripts/03_grid_search.py --cell_type lstm --epochs 12 --batch_size 2048
+make grid_search
 ```
-
-## Parametres utiles
-
-| Argument | Role | Defaut |
-|---|---|---|
-| `--epochs` | nombre max d epochs | `30` |
-| `--batch_size` | taille de batch | `32` |
-| `--seed` | seed globale | `42` |
-| `--output_csv` | resultats du grid search | `data/processed/grid_search_results.csv` |
-| `--output_model` | modele retenu | `data/processed/model_best.keras` |
-
-## Modules relies
-
-- `scripts/03_grid_search.py`
-- `src/model/rnn.py`

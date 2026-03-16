@@ -32,7 +32,9 @@ def _generate_rows(
     max_attempts = max(500, count * 60)
 
     while len(rows) < count and attempts < max_attempts:
-        family = families[len(rows) % len(families)]
+        # Rotate on attempts so generation keeps exploring families
+        # even when one family starts returning duplicates.
+        family = families[attempts % len(families)]
         context = build_context(rng, attempts)
         snippet = family(rng, context)
         row = _validated_row(snippet, expected_label)

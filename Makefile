@@ -13,10 +13,10 @@ build_dataset:
 	$(PYTHON) scripts/01_build_dataset.py ./data/raw/CWE89_SQL_Injection/ ./data/processed/dataset.csv --n_total 10000 --safe_pct 50
 
 tokenize:
-	$(PYTHON) scripts/02_tokenize_dataset.py ./data/processed/dataset.csv --maxlen 150
+	$(PYTHON) scripts/02_tokenize_dataset.py ./data/processed/dataset.csv --maxlen 256
 
 grid_search:
-	$(PYTHON) scripts/03_grid_search.py --epochs 12 --batch_size 128
+	$(PYTHON) scripts/03_grid_search.py --cell_type lstm --epochs 12 --batch_size 2048
 
 evaluate:
 	$(PYTHON) scripts/04_evaluate_model.py

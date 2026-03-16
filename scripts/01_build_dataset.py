@@ -21,6 +21,9 @@ from src.parsing.juliet import collect_entries
 from src.dataset.augmentation import generate
 
 
+MIN_SYNTHETIC_PER_CLASS = 1000
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description='Build the SQL injection dataset.')
     parser.add_argument('input_dir', help='Root directory of Juliet .java files')
@@ -64,6 +67,26 @@ def main() -> None:
 
         target_safe = int(args.n_total * args.safe_pct / 100)
         target_vuln = args.n_total - target_safe
+        synthetic_safe_budget = min(MIN_SYNTHETIC_PER_CLASS, target_safe)
+        synthetic_vuln_budget = min(MIN_SYNTHETIC_PER_CLASS, target_vuln)
+
+        safe_entries = [entry for entry in entries if not entry['is_vulnerable']]
+        vuln_entries = [entry for entry in entries if entry['is_vulnerable']]
+        random.shuffle(safe_entries)
+        random.shuffle(vuln_entries)
+
+        max_safe_from_source = max(0, target_safe - synthetic_safe_budget)
+        max_vuln_from_source = max(0, target_vuln - synthetic_vuln_budget)
+        if len(safe_entries) > max_safe_from_source:
+            safe_entries = safe_entries[:max_safe_from_source]
+        if len(vuln_entries) > max_vuln_from_source:
+            vuln_entries = vuln_entries[:max_vuln_from_source]
+
+        entries = safe_entries + vuln_entries
+        random.shuffle(entries)
+
+        n_safe = sum(1 for e in entries if not e['is_vulnerable'])
+        n_vuln = sum(1 for e in entries if e['is_vulnerable'])
         n_gen_safe = max(0, target_safe - n_safe)
         n_gen_vuln = max(0, target_vuln - n_vuln)
 

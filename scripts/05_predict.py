@@ -18,7 +18,7 @@ import tensorflow as tf
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from src.dataset.tokenizer import encode, load_tokenizer
-from src.parsing.java import extract_functions, has_sql
+from src.parsing.java import extract_functions
 from src.preprocessing.code import preprocess
 
 
@@ -33,25 +33,16 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def has_sql_text(body: str) -> bool:
-    sql_keywords = ('select', 'insert', 'update', 'delete', 'create', 'drop', 'alter', 'from', 'where')
-    body_lower = body.lower()
-    return any(keyword in body_lower for keyword in sql_keywords)
-
-
 def main() -> None:
     args = parse_args()
 
     with open(args.java_file, encoding='utf-8') as f:
         source = f.read()
 
-    if args.include_sql_without_sink:
-        functions = [fn for fn in extract_functions(source) if has_sql_text(fn['body'])]
-    else:
-        functions = [fn for fn in extract_functions(source) if has_sql(fn['body'])]
+    functions = extract_functions(source)
 
     if not functions:
-        print("No SQL-related functions found.")
+        print("No functions found.")
         return
 
     with open(args.stats) as f:
@@ -64,7 +55,7 @@ def main() -> None:
     pairs = [(fn, preprocess(fn['body'])) for fn in functions]
     pairs = [(fn, text) for fn, text in pairs if text]
     if not pairs:
-        print("No SQL-related functions found.")
+        print("No functions found.")
         return
 
     functions = [fn for fn, _ in pairs]

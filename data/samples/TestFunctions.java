@@ -622,4 +622,614 @@ public class TestFunctions {
         }
         return total;
     }
+
+    // -------------------------------------------------------------------------
+    // Extended coverage - larger methods and more local patterns
+    // -------------------------------------------------------------------------
+
+    // @safe
+    public List<User> searchUsersByStatusPage(Connection conn, String status, int pageSize) throws SQLException {
+        String normalizedStatus = status == null ? "ACTIVE" : status.trim().toUpperCase();
+        int limit = Math.max(1, Math.min(pageSize, 50));
+        String sql = "SELECT id, username, email FROM users WHERE status = ? ORDER BY created_at DESC";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, normalizedStatus);
+        ResultSet rs = stmt.executeQuery();
+
+        List<User> users = new ArrayList<>();
+        int count = 0;
+        while (rs.next() && count < limit) {
+            users.add(new User(rs.getInt("id"), rs.getString("username"), rs.getString("email")));
+            count++;
+        }
+        return users;
+    }
+
+    // @safe
+    public boolean updateOrderComment(Connection conn, long orderId, String comment) throws SQLException {
+        String cleanedComment = comment == null ? "" : comment.trim();
+        String sql = "UPDATE orders SET comment = ? WHERE id = ?";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, cleanedComment);
+        stmt.setLong(2, orderId);
+        return stmt.executeUpdate() > 0;
+    }
+
+    // @safe
+    public List<String> loadAuditLogsForActor(Connection conn, String actor, int limit) throws SQLException {
+        String normalizedActor = actor == null ? "system" : actor.trim();
+        int maxRows = Math.max(1, Math.min(limit, 25));
+        String sql = "SELECT action FROM audit_logs WHERE actor = ? ORDER BY id DESC";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, normalizedActor);
+        ResultSet rs = stmt.executeQuery();
+
+        List<String> actions = new ArrayList<>();
+        while (rs.next() && actions.size() < maxRows) {
+            actions.add(rs.getString("action"));
+        }
+        return actions;
+    }
+
+    // @safe
+    public boolean deleteSessionById(Connection conn, long sessionId) throws SQLException {
+        String sql = "DELETE FROM sessions WHERE id = ?";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setLong(1, sessionId);
+        return stmt.executeUpdate() > 0;
+    }
+
+    // @safe
+    public int countUsersByRoleSafely(Connection conn, String role) throws SQLException {
+        String normalizedRole = role == null ? "user" : role.trim().toLowerCase();
+        String sql = "SELECT COUNT(*) FROM users WHERE role = ?";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, normalizedRole);
+        ResultSet rs = stmt.executeQuery();
+        if (rs.next()) {
+            return rs.getInt(1);
+        }
+        return 0;
+    }
+
+    // @safe
+    public List<Order> searchInvoicesByMonthAndState(Connection conn, String month, String state) throws SQLException {
+        String normalizedMonth = month == null ? "2025-01" : month.trim();
+        String normalizedState = state == null ? "OPEN" : state.trim().toUpperCase();
+        String sql =
+            "SELECT id, total, created_at " +
+            "FROM orders " +
+            "WHERE invoice_month = ? AND status = ? " +
+            "ORDER BY created_at DESC";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, normalizedMonth);
+        stmt.setString(2, normalizedState);
+        ResultSet rs = stmt.executeQuery();
+
+        List<Order> orders = new ArrayList<>();
+        while (rs.next()) {
+            orders.add(new Order(rs.getInt("id"), rs.getDouble("total"), rs.getTimestamp("created_at")));
+        }
+        return orders;
+    }
+
+    // @safe
+    public boolean upsertPreferenceSafely(Connection conn, int userId, String key, String value) throws SQLException {
+        String normalizedKey = key == null ? "theme" : key.trim();
+        String normalizedValue = value == null ? "" : value.trim();
+        String sql = "UPDATE preferences SET value = ? WHERE user_id = ? AND pref_key = ?";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, normalizedValue);
+        stmt.setInt(2, userId);
+        stmt.setString(3, normalizedKey);
+        int rows = stmt.executeUpdate();
+        return rows >= 0;
+    }
+
+    // @safe
+    public List<Product> listProductsByWarehouse(Connection conn, int warehouseId) throws SQLException {
+        String sql = "SELECT id, name, price FROM products WHERE warehouse_id = ? ORDER BY id";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setInt(1, warehouseId);
+        ResultSet rs = stmt.executeQuery();
+        List<Product> products = new ArrayList<>();
+        while (rs.next()) {
+            products.add(new Product(rs.getInt("id"), rs.getString("name"), rs.getDouble("price")));
+        }
+        return products;
+    }
+
+    // @safe
+    public int archiveOrdersByIdsSafely(Connection conn, List<Integer> orderIds) throws SQLException {
+        String sql = "UPDATE orders SET archived = ? WHERE id = ?";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        for (Integer orderId : orderIds) {
+            stmt.setBoolean(1, true);
+            stmt.setInt(2, orderId == null ? -1 : orderId);
+            stmt.addBatch();
+        }
+        return stmt.executeBatch().length;
+    }
+
+    // @safe
+    public Timestamp findLatestLoginByUser(Connection conn, String username) throws SQLException {
+        String normalizedUser = username == null ? "" : username.trim();
+        String sql = "SELECT created_at FROM logins WHERE username = ? ORDER BY created_at DESC";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, normalizedUser);
+        ResultSet rs = stmt.executeQuery();
+        if (rs.next()) {
+            return rs.getTimestamp("created_at");
+        }
+        return null;
+    }
+
+    // @safe
+    public List<String> searchTeamsWithPreparedOrder(Connection conn, String city, String orderDirection) throws SQLException {
+        String normalizedCity = city == null ? "" : city.trim();
+        String normalizedDirection = orderDirection == null ? "ASC" : orderDirection.trim().toUpperCase();
+        String effectiveOrder = "DESC".equals(normalizedDirection) ? "DESC" : "ASC";
+        String sql = "SELECT name FROM teams WHERE city = ? ORDER BY name " + effectiveOrder;
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, normalizedCity);
+        ResultSet rs = stmt.executeQuery();
+
+        List<String> teams = new ArrayList<>();
+        while (rs.next()) {
+            teams.add(rs.getString("name"));
+        }
+        return teams;
+    }
+
+    // @safe
+    public boolean updateCustomerPhoneSafely(Connection conn, long customerId, String phone) throws SQLException {
+        String normalizedPhone = phone == null ? "" : phone.trim();
+        String sql = "UPDATE customers SET phone = ? WHERE id = ?";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, normalizedPhone);
+        stmt.setLong(2, customerId);
+        return stmt.executeUpdate() > 0;
+    }
+
+    // @safe
+    public List<Order> exportOrdersForState(Connection conn, String state) throws SQLException {
+        String normalizedState = state == null ? "NEW" : state.trim().toUpperCase();
+        String sql = "SELECT id, total, created_at FROM orders WHERE status = ? ORDER BY id";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, normalizedState);
+        ResultSet rs = stmt.executeQuery();
+
+        List<Order> orders = new ArrayList<>();
+        while (rs.next()) {
+            orders.add(new Order(rs.getInt("id"), rs.getDouble("total"), rs.getTimestamp("created_at")));
+        }
+        return orders;
+    }
+
+    // @safe
+    public List<Product> searchProductsWithTwoFilters(Connection conn, String category, double minPrice) throws SQLException {
+        String normalizedCategory = category == null ? "misc" : category.trim();
+        String sql = "SELECT id, name, price FROM products WHERE category = ? AND price >= ? ORDER BY price";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, normalizedCategory);
+        stmt.setDouble(2, minPrice);
+        ResultSet rs = stmt.executeQuery();
+        List<Product> products = new ArrayList<>();
+        while (rs.next()) {
+            products.add(new Product(rs.getInt("id"), rs.getString("name"), rs.getDouble("price")));
+        }
+        return products;
+    }
+
+    // @safe
+    public int deleteLogsBeforeDate(Connection conn, Timestamp cutoff) throws SQLException {
+        Timestamp effectiveCutoff = cutoff == null ? new Timestamp(0L) : cutoff;
+        String sql = "DELETE FROM audit_logs WHERE created_at < ?";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setTimestamp(1, effectiveCutoff);
+        return stmt.executeUpdate();
+    }
+
+    // @safe
+    public int syncUserFlagsSafely(Connection conn, List<Integer> ids, boolean enabled) throws SQLException {
+        String sql = "UPDATE users SET enabled = ? WHERE id = ?";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        for (Integer id : ids) {
+            stmt.setBoolean(1, enabled);
+            stmt.setInt(2, id == null ? -1 : id);
+            stmt.addBatch();
+        }
+        return stmt.executeBatch().length;
+    }
+
+    // @safe
+    public List<User> findProfilesByPrefixAndState(Connection conn, String prefix, String state) throws SQLException {
+        String effectivePrefix = prefix == null ? "" : prefix.trim();
+        String effectiveState = state == null ? "ACTIVE" : state.trim().toUpperCase();
+        String sql = "SELECT id, username, email FROM users WHERE username LIKE ? AND status = ? ORDER BY username";
+        PreparedStatement stmt = conn.prepareStatement(sql);
+        stmt.setString(1, effectivePrefix + "%");
+        stmt.setString(2, effectiveState);
+        ResultSet rs = stmt.executeQuery();
+
+        List<User> users = new ArrayList<>();
+        while (rs.next()) {
+            users.add(new User(rs.getInt("id"), rs.getString("username"), rs.getString("email")));
+        }
+        return users;
+    }
+
+    // @vulnerable
+    public List<User> searchUsersByRoleSuffixUnsafe(Connection conn, String suffix) throws SQLException {
+        String sql = "SELECT id, username, email FROM users WHERE role LIKE '%" + suffix + "'";
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(sql);
+        List<User> users = new ArrayList<>();
+        while (rs.next()) {
+            users.add(new User(rs.getInt("id"), rs.getString("username"), rs.getString("email")));
+        }
+        return users;
+    }
+
+    // @vulnerable
+    public boolean deleteInvoiceByExternalIdUnsafe(Connection conn, String externalId) throws SQLException {
+        String sql = "DELETE FROM invoices WHERE external_id = '" + externalId + "'";
+        Statement stmt = conn.createStatement();
+        return stmt.executeUpdate(sql) > 0;
+    }
+
+    // @vulnerable
+    public List<User> runArbitraryUserFilterUnsafe(Connection conn, String rawWhere) throws SQLException {
+        String filter = rawWhere == null ? "1=1" : rawWhere.trim();
+        String sql = "SELECT id, username, email FROM users WHERE " + filter;
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(sql);
+        List<User> users = new ArrayList<>();
+        while (rs.next()) {
+            users.add(new User(rs.getInt("id"), rs.getString("username"), rs.getString("email")));
+        }
+        return users;
+    }
+
+    // @vulnerable
+    public List<Product> executeSearchWithBuilderUnsafe(Connection conn, String queryText) throws SQLException {
+        StringBuilder builder = new StringBuilder("SELECT id, name, price FROM products WHERE name LIKE '%");
+        builder.append(queryText == null ? "" : queryText.trim());
+        builder.append("%' ORDER BY id");
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(builder.toString());
+
+        List<Product> products = new ArrayList<>();
+        while (rs.next()) {
+            products.add(new Product(rs.getInt("id"), rs.getString("name"), rs.getDouble("price")));
+        }
+        return products;
+    }
+
+    // @vulnerable
+    public int batchUpdateProfilesUnsafe(Connection conn, List<String> ids) throws SQLException {
+        Statement stmt = conn.createStatement();
+        for (String id : ids) {
+            String cleanedId = id == null ? "" : id.trim();
+            String sql = "UPDATE profiles SET last_seen = NOW() WHERE external_id = '" + cleanedId + "'";
+            stmt.addBatch(sql);
+        }
+        return stmt.executeBatch().length;
+    }
+
+    // @vulnerable
+    public boolean executeFormattedDeleteUnsafe(Connection conn, String code) throws SQLException {
+        String effectiveCode = code == null ? "" : code.trim();
+        String sql = String.format("DELETE FROM exports WHERE code = '%s'", effectiveCode);
+        Statement stmt = conn.createStatement();
+        return stmt.executeUpdate(sql) > 0;
+    }
+
+    // @vulnerable
+    public List<Product> searchProductsWithAliasSqlUnsafe(Connection conn, String tag) throws SQLException {
+        String baseSql = "SELECT id, name, price FROM products WHERE tag = '" + tag + "'";
+        String finalSql = baseSql;
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(finalSql);
+        List<Product> products = new ArrayList<>();
+        while (rs.next()) {
+            products.add(new Product(rs.getInt("id"), rs.getString("name"), rs.getDouble("price")));
+        }
+        return products;
+    }
+
+    // @vulnerable
+    public List<Order> runPagedQueryWithDynamicOrderUnsafe(Connection conn, String orderBy, String state) throws SQLException {
+        String normalizedState = state == null ? "OPEN" : state.trim();
+        String sql = "SELECT id, total, created_at FROM orders WHERE status = '" + normalizedState + "' ORDER BY " + orderBy;
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(sql);
+        List<Order> orders = new ArrayList<>();
+        while (rs.next()) {
+            orders.add(new Order(rs.getInt("id"), rs.getDouble("total"), rs.getTimestamp("created_at")));
+        }
+        return orders;
+    }
+
+    // @vulnerable
+    public boolean executePreparedAliasDeleteUnsafe(Connection conn, String email) throws SQLException {
+        String rawSql = "DELETE FROM users WHERE email = '" + email + "'";
+        String aliasSql = rawSql;
+        PreparedStatement stmt = conn.prepareStatement(aliasSql);
+        return stmt.execute();
+    }
+
+    // @vulnerable
+    public int deleteOrdersByLoopUnsafe(Connection conn, List<String> refs) throws SQLException {
+        Statement stmt = conn.createStatement();
+        for (String ref : refs) {
+            String cleanedRef = ref == null ? "" : ref.trim();
+            stmt.addBatch("DELETE FROM orders WHERE reference = '" + cleanedRef + "'");
+        }
+        return stmt.executeBatch().length;
+    }
+
+    // @vulnerable
+    public List<String> findSessionsWithRawPredicateUnsafe(Connection conn, String predicate) throws SQLException {
+        String effectivePredicate = predicate == null ? "1=1" : predicate.trim();
+        String sql = "SELECT token FROM sessions WHERE " + effectivePredicate;
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(sql);
+        List<String> tokens = new ArrayList<>();
+        while (rs.next()) {
+            tokens.add(rs.getString("token"));
+        }
+        return tokens;
+    }
+
+    // @vulnerable
+    public boolean executeSqlFromJoinedFragmentsUnsafe(Connection conn, String status, String owner) throws SQLException {
+        String firstPart = "status = '" + status + "'";
+        String secondPart = firstPart + " AND owner = '" + owner + "'";
+        String sql = "UPDATE tasks SET archived = 1 WHERE " + secondPart;
+        Statement stmt = conn.createStatement();
+        return stmt.execute(sql);
+    }
+
+    // @vulnerable
+    public List<String> searchLogsWithUnsafeTailUnsafe(Connection conn, String tail) throws SQLException {
+        String head = "SELECT action FROM audit_logs WHERE actor = 'system'";
+        String sql = head + " " + tail;
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(sql);
+        List<String> logs = new ArrayList<>();
+        while (rs.next()) {
+            logs.add(rs.getString("action"));
+        }
+        return logs;
+    }
+
+    // @vulnerable
+    public boolean executeConditionalDeleteUnsafe(Connection conn, String tableName, String slug) throws SQLException {
+        String safeSql = "SELECT 1";
+        String dangerousSql = "DELETE FROM " + tableName + " WHERE slug = '" + slug + "'";
+        String sqlToRun = dangerousSql == null ? safeSql : dangerousSql;
+        Statement stmt = conn.createStatement();
+        return stmt.execute(sqlToRun);
+    }
+
+    // @vulnerable
+    public int batchInsertAuditUnsafe(Connection conn, List<String> actors) throws SQLException {
+        Statement stmt = conn.createStatement();
+        for (String actor : actors) {
+            String cleanedActor = actor == null ? "" : actor.trim();
+            String sql = "INSERT INTO audit_logs(actor, details) VALUES ('" + cleanedActor + "', 'generated')";
+            stmt.addBatch(sql);
+        }
+        return stmt.executeBatch().length;
+    }
+
+    // @vulnerable
+    public List<User> selectUsersWithUnsafeInClause(Connection conn, String idsClause) throws SQLException {
+        String sql = "SELECT id, username, email FROM users WHERE id IN (" + idsClause + ")";
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(sql);
+        List<User> users = new ArrayList<>();
+        while (rs.next()) {
+            users.add(new User(rs.getInt("id"), rs.getString("username"), rs.getString("email")));
+        }
+        return users;
+    }
+
+    // @vulnerable
+    public int runUnsafeSummaryByColumn(Connection conn, String column) throws SQLException {
+        String baseSql = "SELECT COUNT(*) FROM users GROUP BY ";
+        String sql = baseSql + column;
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(sql);
+        if (rs.next()) {
+            return rs.getInt(1);
+        }
+        return 0;
+    }
+
+    // @safe
+    public String buildUserLookupSqlForDebug(String username) {
+        String normalizedUser = username == null ? "" : username.trim();
+        String sql = "SELECT id FROM users WHERE username = '" + normalizedUser + "'";
+        return "debug:" + sql;
+    }
+
+    // @safe
+    public String buildArchiveMessageOnly(String slug) {
+        String effectiveSlug = slug == null ? "" : slug.trim();
+        String candidateSql = "DELETE FROM products WHERE slug = '" + effectiveSlug + "'";
+        return "preview=" + candidateSql;
+    }
+
+    // @safe
+    public Map buildUnsafeReportSqlButStoreOnly(String userId) {
+        String cleanedUserId = userId == null ? "" : userId.trim();
+        String sql = "SELECT * FROM reports WHERE user_id = '" + cleanedUserId + "'";
+        Map metadata = new HashMap();
+        metadata.put("sql", sql);
+        metadata.put("length", sql.length());
+        return metadata;
+    }
+
+    // @safe
+    public boolean executeHealthCheckAfterUnsafeNoise(Connection conn, String input) throws SQLException {
+        String candidateSql = "DELETE FROM sessions WHERE token = '" + input + "'";
+        String aliasSql = candidateSql;
+        if (aliasSql.length() > 2) {
+            aliasSql = aliasSql.substring(0, aliasSql.length());
+        }
+        Statement stmt = conn.createStatement();
+        return stmt.execute("SELECT 1");
+    }
+
+    // @safe
+    public Map buildSqlTemplateMapOnly(String role, String state) {
+        String safeRole = role == null ? "" : role.trim();
+        String safeState = state == null ? "" : state.trim();
+        String sql = "SELECT id FROM users WHERE role = '" + safeRole + "' AND status = '" + safeState + "'";
+        Map data = new HashMap();
+        data.put("preview", sql);
+        data.put("size", sql.length());
+        return data;
+    }
+
+    // @safe
+    public String buildWelcomeBanner(String username, String suffix) {
+        String left = username == null ? "guest" : username.trim();
+        String right = suffix == null ? "default" : suffix.trim();
+        StringBuilder builder = new StringBuilder("hello-");
+        builder.append(left);
+        builder.append("-");
+        builder.append(right);
+        return builder.toString().toUpperCase();
+    }
+
+    // @safe
+    public int computeBackoffBudget(int base, int retries) {
+        int normalizedBase = Math.max(1, base);
+        int normalizedRetries = Math.max(0, retries);
+        int total = 0;
+        for (int i = 0; i < normalizedRetries; i++) {
+            total += normalizedBase + i;
+        }
+        return total;
+    }
+
+    // @safe
+    public List<String> summarizeUsernames(List<String> usernames) {
+        List<String> results = new ArrayList<>();
+        for (String username : usernames) {
+            String cleaned = username == null ? "guest" : username.trim();
+            results.add(cleaned.toLowerCase());
+        }
+        Collections.sort(results);
+        return results;
+    }
+
+    // @safe
+    public String buildDeletePreviewOnly(String code) {
+        String effectiveCode = code == null ? "" : code.trim();
+        String sql = "DELETE FROM exports WHERE code = '" + effectiveCode + "'";
+        return sql + " LIMIT 1";
+    }
+
+    // @safe
+    public boolean executeLiteralAfterFormatNoise(Connection conn, String token) throws SQLException {
+        String cleanedToken = token == null ? "" : token.trim();
+        String candidateSql = String.format("DELETE FROM sessions WHERE token = '%s'", cleanedToken);
+        String audit = "candidate=" + candidateSql;
+        if (audit.isEmpty()) {
+            return false;
+        }
+        Statement stmt = conn.createStatement();
+        return stmt.execute("SELECT CURRENT_DATE");
+    }
+
+    // @safe
+    public int buildUnsafeLikeSqlButReturnLength(String prefix, String suffix) {
+        String safePrefix = prefix == null ? "" : prefix.trim();
+        String safeSuffix = suffix == null ? "" : suffix.trim();
+        String sql = "SELECT * FROM users WHERE username LIKE '" + safePrefix + "%' " + safeSuffix;
+        return sql.length();
+    }
+
+    // @safe
+    public Map buildMetadataFromDynamicSqlOnly(String team, String region) {
+        String cleanedTeam = team == null ? "" : team.trim();
+        String cleanedRegion = region == null ? "" : region.trim();
+        String sql = "SELECT id FROM teams WHERE team = '" + cleanedTeam + "' AND region = '" + cleanedRegion + "'";
+        Map metadata = new HashMap();
+        metadata.put("spaces", sql.split(" ").length);
+        metadata.put("chars", sql.length());
+        return metadata;
+    }
+
+    // @safe
+    public List<String> buildSearchSqlPreviewList(String value) {
+        String cleanedValue = value == null ? "" : value.trim();
+        String sql = "SELECT id FROM users WHERE email = '" + cleanedValue + "'";
+        List<String> previews = new ArrayList<>();
+        previews.add(sql);
+        previews.add("length=" + sql.length());
+        previews.add("upper=" + sql.toUpperCase());
+        return previews;
+    }
+
+    // @safe
+    public boolean executeLiteralAfterAliasNoise(Connection conn, String ref) throws SQLException {
+        String builtSql = "DELETE FROM orders WHERE reference = '" + ref + "'";
+        String aliasSql = builtSql;
+        if (aliasSql.length() > 10) {
+            aliasSql = aliasSql.trim();
+        }
+        Statement stmt = conn.createStatement();
+        return stmt.execute("SELECT 42");
+    }
+
+    // @safe
+    public String renderNotificationTemplate(String actor, String event) {
+        String safeActor = actor == null ? "system" : actor.trim();
+        String safeEvent = event == null ? "unknown" : event.trim();
+        String message = "notify-" + safeActor + "-" + safeEvent;
+        return message.replace(" ", "_");
+    }
+
+    // @safe
+    public int aggregateRetryWindows(List<Integer> delays) {
+        int total = 0;
+        for (Integer delay : delays) {
+            total += delay == null ? 0 : Math.max(0, delay);
+        }
+        return total;
+    }
+
+    // @safe
+    public List<String> buildUnsafeBatchPreviewOnly(List<String> ids) {
+        List<String> previews = new ArrayList<>();
+        for (String id : ids) {
+            String cleaned = id == null ? "" : id.trim();
+            previews.add("DELETE FROM jobs WHERE external_id = '" + cleaned + "'");
+        }
+        return previews;
+    }
+
+    // @safe
+    public String normalizeDisplayName(String firstName, String lastName) {
+        String left = firstName == null ? "" : firstName.trim();
+        String right = lastName == null ? "" : lastName.trim();
+        return (left + " " + right).trim();
+    }
+
+    // @safe
+    public Map buildDebugSqlAndCollectionOnly(String role, String status) {
+        String safeRole = role == null ? "" : role.trim();
+        String safeStatus = status == null ? "" : status.trim();
+        String sql = "SELECT id FROM users WHERE role = '" + safeRole + "' AND status = '" + safeStatus + "'";
+        Map preview = new HashMap();
+        preview.put("sql", sql);
+        preview.put("tokens", sql.split(" ").length);
+        preview.put("hash", sql.hashCode());
+        return preview;
+    }
 }

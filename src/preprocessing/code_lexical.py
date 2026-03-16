@@ -129,6 +129,13 @@ _SINK_TOKENS = {
     'executeBatch',
     'executeLargeUpdate',
 }
+_NON_SQL_COLLECTION_TOKENS = {'List', 'ArrayList', 'Map', 'HashMap', 'Set', 'HashSet'}
+_NON_SQL_LOOP_TOKENS = {'for', 'while', 'do'}
+_NON_SQL_BRANCH_TOKENS = {'if', 'switch'}
+_NON_SQL_BUILDER_TOKENS = {'StringBuilder', 'append', 'toString'}
+_NON_SQL_CONCAT_TOKENS = {'+', '+=', 'append'}
+_SQL_COLLECTION_TOKENS = {'List', 'ArrayList', 'Map', 'HashMap', 'Set', 'HashSet'}
+_SQL_STORAGE_TOKENS = {'put', 'add'}
 
 
 def _is_string(lexeme: Lexeme) -> bool:
@@ -257,6 +264,112 @@ def _trim_to_sql_window(tokens: List[str]) -> List[str]:
     return tokens[start : end + 1]
 
 
+def _normalize_non_sql_tokens(tokens: List[str]) -> List[str]:
+    """Build one small shape profile for methods without SQL."""
+    if not tokens:
+        return ['NO_SQL']
+
+    token_set = set(tokens)
+    features = ['NO_SQL']
+
+    if any(token in token_set for token in _NON_SQL_LOOP_TOKENS):
+        features.append('NON_SQL_LOOP')
+    if any(token in token_set for token in _NON_SQL_BRANCH_TOKENS):
+        features.append('NON_SQL_BRANCH')
+    if 'return' in token_set:
+        features.append('NON_SQL_RETURN')
+    if 'CALL' in token_set:
+        features.append('NON_SQL_CALL')
+    if any(token in token_set for token in _NON_SQL_COLLECTION_TOKENS):
+        features.append('NON_SQL_COLLECTION')
+    if any(token in token_set for token in _NON_SQL_BUILDER_TOKENS):
+        features.append('NON_SQL_BUILDER')
+    if any(token in token_set for token in _NON_SQL_CONCAT_TOKENS):
+        features.append('NON_SQL_CONCAT')
+    if '=' in token_set:
+        features.append('NON_SQL_ASSIGN')
+
+    return features
+
+
+def _is_placeholder_token(token: str) -> bool:
+    """Check if one token is a normalized variable placeholder."""
+    return token.startswith('VAR_') or token.startswith('EXT_')
+
+
+def _first_call_argument(tokens: List[str], call_token: str) -> List[str | None]:
+    """Collect the first argument token for one call name."""
+    arguments: List[str | None] = []
+    for index, token in enumerate(tokens):
+        if token != call_token:
+            continue
+        cursor = index + 1
+        while cursor < len(tokens) and tokens[cursor] != '(':
+            cursor += 1
+        if cursor + 1 >= len(tokens):
+            continue
+        first_arg = tokens[cursor + 1]
+        arguments.append(None if first_arg == ')' else first_arg)
+    return arguments
+
+
+def _has_dynamic_sql_shape(tokens: List[str]) -> bool:
+    """Check if tokens contain a dynamic SQL build."""
+    has_builder = 'StringBuilder' in tokens or 'append' in tokens
+    has_format = 'format' in tokens
+    has_concat_sql = (
+        'SQL_LIT' in tokens and '+' in tokens and any(_is_placeholder_token(token) for token in tokens)
+    )
+    return has_builder or has_format or has_concat_sql
+
+
+def _summarize_sql_tokens(full_tokens: List[str]) -> List[str]:
+    """Add short summary tokens for SQL patterns."""
+    features: List[str] = []
+    sink_calls = list(_SINK_TOKENS)
+    exec_args: List[str | None] = []
+    for sink in sink_calls:
+        exec_args.extend(_first_call_argument(full_tokens, sink))
+
+    prepare_args = _first_call_argument(full_tokens, 'prepareStatement')
+    has_sink = bool(exec_args)
+    has_dynamic_sql = _has_dynamic_sql_shape(full_tokens)
+    has_builder_sql = 'StringBuilder' in full_tokens or 'append' in full_tokens
+    has_return = 'return' in full_tokens
+    has_collection = any(token in _SQL_COLLECTION_TOKENS for token in full_tokens)
+    has_storage = any(token in _SQL_STORAGE_TOKENS for token in full_tokens)
+
+    features.append('HAS_SQL_SINK' if has_sink else 'NO_SQL_SINK')
+    if has_dynamic_sql:
+        features.append('HAS_DYNAMIC_SQL')
+    if has_builder_sql:
+        features.append('HAS_BUILDER_SQL')
+    if 'format' in full_tokens:
+        features.append('HAS_FORMAT_SQL')
+    if any(arg == 'SQL_LIT' for arg in exec_args):
+        features.append('EXEC_LITERAL_ARG')
+    if any(arg is not None and _is_placeholder_token(arg) for arg in exec_args):
+        features.append('EXEC_DYNAMIC_ARG')
+    if any(arg == 'SQL_LIT' for arg in prepare_args):
+        features.append('PREPARE_LITERAL_ARG')
+    if any(arg is not None and _is_placeholder_token(arg) for arg in prepare_args):
+        features.append('PREPARE_DYNAMIC_ARG')
+    if has_dynamic_sql and not has_sink:
+        features.append('DYNAMIC_SQL_NO_EXEC')
+    if has_dynamic_sql and any(arg == 'SQL_LIT' for arg in exec_args):
+        features.append('DYNAMIC_SQL_IGNORED')
+    if has_builder_sql and any(arg == 'SQL_LIT' for arg in exec_args):
+        features.append('BUILDER_SQL_IGNORED')
+    if not has_sink and has_return:
+        features.append('SQL_RESULT_ONLY')
+    if not has_sink and has_collection:
+        features.append('SQL_METADATA_ONLY')
+    if not has_sink and has_storage:
+        features.append('SQL_STORED_ONLY')
+
+    return features
+
+
 def has_sql_signal(snippet: str) -> bool:
     """Check if code has SQL or JDBC signal."""
     code = _strip_outer_braces(strip_comments(snippet))
@@ -266,8 +379,7 @@ def has_sql_signal(snippet: str) -> bool:
 def normalize_sql_code(snippet: str) -> List[str]:
     """Convert one method body to normalized lexical tokens."""
     code = _strip_outer_braces(strip_comments(snippet))
-    if not has_sql_signal(code):
-        return []
+    has_signal = has_sql_signal(code)
 
     lexemes = _scan_lexemes(code)
     declared = _collect_declared_names(code)
@@ -297,4 +409,9 @@ def normalize_sql_code(snippet: str) -> List[str]:
 
         tokens.append(lexeme.text)
 
-    return _trim_to_sql_window(tokens)
+    if not has_signal:
+        return _normalize_non_sql_tokens(tokens)
+
+    trimmed_tokens = _trim_to_sql_window(tokens)
+    trimmed_tokens.extend(_summarize_sql_tokens(tokens))
+    return trimmed_tokens

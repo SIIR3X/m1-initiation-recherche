@@ -1,75 +1,61 @@
 # 05 - Prediction sur un fichier Java
 
 ## But
+Cette etape applique le modele entraine a un fichier Java complet. Le script
+passe methode par methode, reutilise le meme preprocessing que pendant
+l entrainement, puis affiche un tableau lisible.
 
-Ce script analyse un fichier Java methode par methode avec le modele entraine.
-Il reutilise la meme chaine que pendant l entrainement :
-1. extraction des methodes
-2. preprocessing structurel
-3. tokenisation deterministe
-4. padding
-5. prediction
-
-## Ce que fait le script
-
+## Chaine de prediction
 1. Lire le fichier Java.
-2. Extraire ses methodes.
-3. Garder les methodes SQL.
-4. Convertir chaque corps en tokens structurels.
-5. Encoder avec `tokenizer.pkl`.
-6. Predire avec `model_best.keras`.
-7. Afficher un tableau lisible.
+2. Extraire toutes les methodes avec `extract_functions(...)`.
+3. Appliquer `preprocess(...)` a chaque corps.
+4. Encoder avec `tokenizer.pkl`.
+5. Predire avec `model_best.keras`.
+6. Afficher le score vulnerable et le score safe.
 
-## Filtrage des methodes
+## Point important de la version finale
+Le script ne filtre plus seulement les methodes SQL. Il analyse aussi les
+methodes sans SQL, qui sont converties en profils `NO_SQL`. Cela permet
+d afficher et de classer comme `SAFE` des fonctions comme :
+- `buildNonSqlTemplate(...)`
+- `computeRetryWindow(...)`
 
-- par defaut, on garde les methodes avec SQL et sink d execution
-- avec `--include_sql_without_sink`, on garde aussi les methodes qui contiennent
-  du texte SQL sans `execute...(...)`
-Ce second mode est utile pour les cas `NO_SQL_EXEC`.
+L option `--include_sql_without_sink` est conservee pour compatibilite, mais le
+script examine maintenant toutes les methodes extraites.
 
 ## Lecture des scores
-
 - score proche de `1` : vulnerable
 - score proche de `0` : safe
 - seuil de decision : `0.5`
 
-## Annotations optionnelles
-
-Le script reconnait :
-
-- `// @safe`
-- `// @vulnerable`
-Si ces annotations sont presentes, il affiche aussi :
-
+## Annotations reconnues
+Si le fichier contient `// @safe` ou `// @vulnerable`, le script affiche aussi :
 - la verite terrain
-- le statut `OK` ou `WRONG`
+- `OK` ou `WRONG`
 - une accuracy finale
 
-## Exemple de patterns
-
-- `SQL_STRING_TAINTED EXEC_TAINTED` : tres probablement vulnerable
-- `SQL_STRING_SAFE PREPARE_SAFE BIND_PARAM EXEC_SAFE` : tres probablement safe
-- `SQL_STRING_TAINTED NO_SQL_EXEC` : safe dans cette pipeline
+## Exemples de sorties attendues
+- concat SQL executee : vulnerable
+- `PreparedStatement` avec `setXxx(...)` : safe
+- SQL construit mais jamais execute : safe
+- methode sans SQL : safe via `NO_SQL`
 
 ## Fichiers requis
-
 | Fichier | Produit par |
 |---|---|
-| `model_best.keras` | `03_grid_search.py` |
+| `model_best.keras` | `03_grid_search.py` ou selection finale |
 | `tokenizer.pkl` | `02_tokenize_dataset.py` |
 | `stats.txt` | `02_tokenize_dataset.py` |
 
 ## Utilisation
-
 ```bash
 make predict
-make predict FILE=chemin/vers/fichier.java
-python scripts/05_predict.py chemin/vers/fichier.java
-python scripts/05_predict.py chemin/vers/fichier.java --include_sql_without_sink
+make predict FILE=data/samples/TestFunctions.java
+python scripts/05_predict.py data/samples/TestFunctions.java
 ```
-## Modules relies
 
-- `scripts/05_predict.py`
-- `src/parsing/java.py`
-- `src/preprocessing/code.py`
-- `src/dataset/tokenizer.py`
+## Ce qu il faut verifier
+Quand on teste un nouveau modele, il faut regarder en priorite :
+1. les fonctions `NO_SQL`
+2. les fonctions safe avec SQL construit mais non execute
+3. les fonctions vulnerable avec alias, format, builder ou batch

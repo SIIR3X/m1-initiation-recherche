@@ -1,69 +1,72 @@
 # 02 - Tokenisation du dataset
 
 ## But
+Cette etape transforme chaque methode Java en une petite sequence lexicale.
+On ne donne pas le code brut au modele. On lui donne une version normalisee,
+plus proche du code reel que la V1 structurelle, mais bien moins bruitee.
 
-Ce script transforme `dataset.csv` en sequences entieres pour le RNN.
-La pipeline n utilise pas le code Java brut. Elle utilise une representation
-structurelle compacte du flux SQL local. La regle reste :
-- vulnerable si la methode execute un SQL tainted
-- safe sinon
+La version finale garde aussi les methodes sans SQL via des tokens `NO_SQL`.
 
 ## Etapes
-
 1. Lire `code_snippet` et `is_vulnerable`.
-2. Convertir chaque methode en tokens structurels.
-3. Ignorer les snippets sans signal SQL utile.
-4. Creer les splits `train`, `val`, `test`.
-5. Encoder les tokens avec un vocabulaire deterministe.
-6. Padder les sequences a `maxlen`.
+2. Appliquer `preprocess(...)`.
+3. Obtenir une sequence `METHOD_START ... METHOD_END`.
+4. Creer des groupes `label + hash(preprocessed)` pour limiter les doublons
+   entre `train`, `val` et `test`.
+5. Construire le vocabulaire sur le split `train`.
+6. Encoder en entiers puis padder a `maxlen=256`.
 
-## Table des tokens
+## Table des tokens importants
+| Token ou famille | Sens |
+|---|---|
+| `METHOD_START`, `METHOD_END` | bornes de sequence |
+| `SQL_LIT` | chaine qui ressemble a du SQL |
+| `STR_LIT`, `NUM_LIT`, `CHAR_LIT` | autres litteraux |
+| `VAR_1`, `VAR_2`, ... | variable locale normalisee |
+| `EXT_1`, `EXT_2`, ... | variable externe ou parametre |
+| `prepareStatement`, `createStatement` | creation d objets JDBC |
+| `executeQuery`, `executeUpdate`, `execute`, `executeBatch` | sinks JDBC |
+| `addBatch` | ajout dans un batch |
+| `SET_PARAM` | `setString`, `setInt`, `setObject`, etc. |
+| `StringBuilder`, `append`, `toString`, `format` | construction de chaine |
+| `CALL`, `GET_VALUE`, `FIELD` | appel inconnu, getter, acces champ |
+| `=`, `+`, `.`, `(`, `)`, `;` | structure syntaxique conservee |
+| `NO_SQL` | methode sans signal SQL/JDBC |
+| `NON_SQL_LOOP`, `NON_SQL_BRANCH` | boucle ou branchement non SQL |
+| `NON_SQL_RETURN`, `NON_SQL_CALL` | retour ou appel non SQL |
+| `NON_SQL_COLLECTION`, `NON_SQL_BUILDER` | conteneur ou builder non SQL |
+| `NON_SQL_CONCAT`, `NON_SQL_ASSIGN` | concat ou affectation non SQL |
+| `HAS_SQL_SINK`, `NO_SQL_SINK` | presence ou absence de sink SQL |
+| `HAS_DYNAMIC_SQL`, `HAS_BUILDER_SQL`, `HAS_FORMAT_SQL` | resume de construction SQL |
+| `EXEC_LITERAL_ARG`, `EXEC_DYNAMIC_ARG` | type d argument execute |
+| `PREPARE_LITERAL_ARG`, `PREPARE_DYNAMIC_ARG` | type d argument prepare |
+| `DYNAMIC_SQL_NO_EXEC` | SQL dynamique construit sans execution |
+| `DYNAMIC_SQL_IGNORED`, `BUILDER_SQL_IGNORED` | SQL dynamique present mais sink final safe |
+| `SQL_RESULT_ONLY`, `SQL_METADATA_ONLY`, `SQL_STORED_ONLY` | SQL conserve seulement comme resultat ou metadata |
 
-| Token | Sens | Signal |
-|---|---|---|
-| `METHOD_START` | debut de sequence | borne de debut |
-| `METHOD_END` | fin de sequence | borne de fin |
-| `SQL_STRING_SAFE` | variable SQL locale sans concat dangereuse | SQL construit proprement |
-| `SQL_STRING_TAINTED` | variable SQL locale construite par concat, format ou builder | SQL tainted |
-| `PREPARE_SAFE` | `prepareStatement(...)` recoit un SQL safe | preparation sure |
-| `PREPARE_TAINTED` | `prepareStatement(...)` recoit un SQL tainted | preparation a risque |
-| `BIND_PARAM` | appel `setXxx(...)` | liaison de parametres |
-| `BATCH_SAFE` | `addBatch(...)` ajoute un SQL safe | batch sans risque |
-| `BATCH_TAINTED` | `addBatch(...)` ajoute un SQL tainted | batch a risque |
-| `EXEC_SAFE` | `execute...(...)` execute un SQL safe | execution sure |
-| `EXEC_TAINTED` | `execute...(...)` execute un SQL tainted | signal direct de faille |
-| `EXEC_UNKNOWN` | payload execute non resolu | cas ambigu |
-| `NO_SQL_EXEC` | du SQL existe mais rien n est execute | cas safe sans sink |
-
-## Exemples de patterns
-
-- `METHOD_START SQL_STRING_TAINTED EXEC_TAINTED METHOD_END` : vulnerable
-- `METHOD_START SQL_STRING_SAFE PREPARE_SAFE BIND_PARAM EXEC_SAFE METHOD_END` : safe
-- `METHOD_START SQL_STRING_TAINTED NO_SQL_EXEC METHOD_END` : safe ici
+## Exemples
+- vulnerable :
+  `METHOD_START String VAR_1 = SQL_LIT + EXT_1 + STR_LIT ; Statement VAR_2 = EXT_2 . createStatement ( ) ; ResultSet VAR_3 = VAR_2 . executeQuery ( VAR_1 ) ; METHOD_END`
+- safe :
+  `METHOD_START String VAR_1 = SQL_LIT ; PreparedStatement VAR_2 = EXT_1 . prepareStatement ( VAR_1 ) ; VAR_2 . SET_PARAM ( NUM_LIT , EXT_2 ) ; ResultSet VAR_3 = VAR_2 . executeQuery ( ) ; METHOD_END`
+- non SQL :
+  `METHOD_START NO_SQL NON_SQL_LOOP NON_SQL_RETURN NON_SQL_ASSIGN METHOD_END`
+- safe avec bruit SQL :
+  `... execute ( SQL_LIT ) ... DYNAMIC_SQL_IGNORED`
+- safe sans sink :
+  `... NO_SQL_SINK HAS_DYNAMIC_SQL DYNAMIC_SQL_NO_EXEC SQL_METADATA_ONLY`
 
 ## Fichiers produits
-
 | Fichier | Description |
 |---|---|
 | `X_train.npy`, `X_val.npy`, `X_test.npy` | sequences encodees |
 | `y_train.npy`, `y_val.npy`, `y_test.npy` | labels |
-| `train_idx.npy`, `val_idx.npy`, `test_idx.npy` | indices de split |
-| `tokenizer.pkl` | vocabulaire deterministe |
+| `tokenizer.pkl` | tokenizer deterministe |
 | `split_manifest.csv` | split et texte preprocesse |
-| `stats.txt` | `vocab_size`, `maxlen`, tailles, seed |
+| `stats.txt` | `vocab_size`, `maxlen`, tailles et seed |
 
 ## Utilisation
-
 ```bash
-python scripts/02_tokenize_dataset.py <dataset.csv>
-python scripts/02_tokenize_dataset.py <dataset.csv> --maxlen 150 --seed 42
+python scripts/02_tokenize_dataset.py data/processed/dataset.csv --maxlen 256
+make tokenize
 ```
-## Parametres utiles
-
-| Argument | Role | Defaut |
-|---|---|---|
-| `--maxlen` | longueur apres padding | `150` |
-| `--seed` | seed du split | `42` |
-| `--train_size` | ratio train | `0.7` |
-| `--val_size` | ratio validation | `0.1` |
-| `--test_size` | ratio test | `0.2` |

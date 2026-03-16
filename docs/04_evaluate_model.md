@@ -1,26 +1,26 @@
 # 04 - Evaluation du modele
 
 ## But
+Cette etape evalue `model_best.keras` sur le split `test` cree a l etape 02.
+Elle mesure la qualite interne du modele sur des exemples jamais vus pendant
+l entrainement.
 
-Ce script evalue le meilleur modele sur le split de test deja cree a l etape 02.
-
-Il ne refait aucun split. Il charge directement :
-
+## Entree
 - `X_test.npy`
 - `y_test.npy`
 - `model_best.keras`
 
-## Ce que fait le script
+Le script ne recree pas de split. Il reutilise exactement le split deja fige.
 
-1. Charger les donnees du split test.
-2. Charger le modele Keras sauvegarde.
-3. Predire une probabilite pour chaque sample.
-4. Appliquer un seuil de `0.5`.
-5. Calculer les metriques classiques.
+## Ce que fait le script
+1. Charger le split `test`.
+2. Charger le modele Keras.
+3. Predire une probabilite pour chaque sequence.
+4. Appliquer le seuil `0.5`.
+5. Calculer les metriques principales.
 6. Sauvegarder un rapport texte et une matrice de confusion.
 
 ## Metriques calculees
-
 - `accuracy`
 - `precision`
 - `recall`
@@ -29,39 +29,35 @@ Il ne refait aucun split. Il charge directement :
 - `confusion_matrix`
 
 Convention :
-
 - `0` = safe
 - `1` = vulnerable
 
-## Lecture rapide de la matrice de confusion
+## Comment lire les erreurs
+- faux positif : une methode safe predite vulnerable
+- faux negatif : une methode vulnerable predite safe
 
-- vrai negatif : safe predit safe
-- faux positif : safe predit vulnerable
-- faux negatif : vulnerable predit safe
-- vrai positif : vulnerable predit vulnerable
+Dans ce projet, les deux sont importants :
+- les faux negatifs ratent une faille
+- les faux positifs degradent la robustesse sur les cas safe complexes
 
-Dans ce projet, les faux negatifs sont souvent les plus sensibles.
+## Limite importante
+Le split `test` interne ne suffit pas pour juger la robustesse finale.
+Il faut aussi regarder la prediction sur `data/samples/TestFunctions.java`, car
+ce fichier contient des motifs plus durs :
+- SQL multi ligne
+- alias
+- batch
+- SQL construit mais non execute
+- fonctions `NO_SQL`
 
 ## Fichiers produits
-
 | Fichier | Description |
 |---|---|
-| `evaluation_report.txt` | metriques et rapport detaille |
-| `confusion_matrix.png` | image de la matrice de confusion |
+| `evaluation_report.txt` | rapport texte complet |
+| `confusion_matrix.png` | matrice de confusion |
 
 ## Utilisation
-
 ```bash
-python scripts/04_evaluate_model.py
 python scripts/04_evaluate_model.py --model data/processed/model_best.keras
+make evaluate
 ```
-
-## Parametres utiles
-
-| Argument | Role | Defaut |
-|---|---|---|
-| `--x_test` | sequences du split test | `data/processed/X_test.npy` |
-| `--y_test` | labels du split test | `data/processed/y_test.npy` |
-| `--model` | modele a evaluer | `data/processed/model_best.keras` |
-| `--output_report` | rapport texte | `data/processed/evaluation_report.txt` |
-| `--output_plot` | image de confusion | `data/processed/confusion_matrix.png` |
