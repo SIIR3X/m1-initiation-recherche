@@ -19,12 +19,12 @@ NUMBER_LITERAL = re.compile(r'^\d+(?:\.\d+)?[a-zA-Z]*$')
 SIMPLE_VAR = re.compile(r'^[A-Za-z_]\w*$')
 
 STRING_DECL = re.compile(
-    r'\bString\s+(\w+)\s*=\s*((?:[^;\n"]|"(?:\\.|[^"\\])*")*)\s*;',
+    r'\bString\s+(\w+)\s*=\s*((?:[^;"]|"(?:\\.|[^"\\])*")*)\s*;',
     re.MULTILINE,
 )
 
 STRING_ASSIGN = re.compile(
-    r'(?<![\w.])(\w+)\s*=\s*((?:[^;\n"]|"(?:\\.|[^"\\])*")*)\s*;',
+    r'(?<![\w.])(\w+)\s*=\s*((?:[^;"]|"(?:\\.|[^"\\])*")*)\s*;',
     re.MULTILINE,
 )
 

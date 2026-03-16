@@ -16,7 +16,7 @@ tokenize:
 	$(PYTHON) scripts/02_tokenize_dataset.py ./data/processed/dataset.csv --maxlen 150
 
 grid_search:
-	$(PYTHON) scripts/03_grid_search.py --epochs 30 --batch_size 32
+	$(PYTHON) scripts/03_grid_search.py --epochs 12 --batch_size 128
 
 evaluate:
 	$(PYTHON) scripts/04_evaluate_model.py

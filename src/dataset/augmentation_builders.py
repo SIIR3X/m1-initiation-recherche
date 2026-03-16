@@ -197,6 +197,87 @@ def _safe_mixed_safe_only(rng: random.Random, ctx: Context) -> str:
     return _wrap_body(rng, lines, ctx)
 
 
+def _safe_multiline_prepared_sql(rng: random.Random, ctx: Context) -> str:
+    lines = _build_source_lines(rng, ctx)
+    lines.extend([
+        (
+            'String {sql_var} =\n'
+            '    "select id, {column} " +\n'
+            '    "from {table} " +\n'
+            '    "where {column} = ? " +\n'
+            '    "order by id";'
+        ).format(**ctx),
+        'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
+        'PreparedStatement {prep_var} = {conn_var}.prepareStatement({sql_var});'.format(**ctx),
+        '{prep_var}.setString(1, {value_var});'.format(**ctx),
+        '{prep_var}.executeQuery();'.format(**ctx),
+    ])
+    return _wrap_body(rng, lines, ctx)
+
+
+def _safe_prepared_two_binds(rng: random.Random, ctx: Context) -> str:
+    lines = _build_source_lines(rng, ctx)
+    lines.extend([
+        'String {sql_var} = "update {table} set status = ? where {column} = ?";'.format(**ctx),
+        'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
+        'PreparedStatement {prep_var} = {conn_var}.prepareStatement({sql_var});'.format(**ctx),
+        '{prep_var}.setString(1, "ACTIVE");'.format(**ctx),
+        '{prep_var}.setString(2, {value_var});'.format(**ctx),
+        '{prep_var}.executeUpdate();'.format(**ctx),
+    ])
+    return _wrap_body(rng, lines, ctx)
+
+
+def _safe_prepared_three_binds(rng: random.Random, ctx: Context) -> str:
+    lines = _build_source_lines(rng, ctx)
+    lines.extend([
+        (
+            'String {sql_var} = '
+            '"insert into {table} ({column}, status, owner) values (?, ?, ?)";'
+        ).format(**ctx),
+        'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
+        'PreparedStatement {prep_var} = {conn_var}.prepareStatement({sql_var});'.format(**ctx),
+        '{prep_var}.setString(1, {value_var});'.format(**ctx),
+        '{prep_var}.setString(2, "ACTIVE");'.format(**ctx),
+        '{prep_var}.setString(3, "system");'.format(**ctx),
+        '{prep_var}.executeUpdate();'.format(**ctx),
+    ])
+    return _wrap_body(rng, lines, ctx)
+
+
+def _safe_multiline_prepared_two_binds(rng: random.Random, ctx: Context) -> str:
+    lines = _build_source_lines(rng, ctx)
+    lines.extend([
+        (
+            'String {sql_var} =\n'
+            '    "select id, {column} " +\n'
+            '    "from {table} " +\n'
+            '    "where {column} = ? " +\n'
+            '    "and status = ? " +\n'
+            '    "order by id";'
+        ).format(**ctx),
+        'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
+        'PreparedStatement {prep_var} = {conn_var}.prepareStatement({sql_var});'.format(**ctx),
+        '{prep_var}.setString(1, {value_var});'.format(**ctx),
+        '{prep_var}.setString(2, "ACTIVE");'.format(**ctx),
+        '{prep_var}.executeQuery();'.format(**ctx),
+    ])
+    return _wrap_body(rng, lines, ctx)
+
+
+def _safe_tainted_noise_then_literal_exec(rng: random.Random, ctx: Context) -> str:
+    lines = _build_source_lines(rng, ctx)
+    lines.extend([
+        'String {sql_var} = "delete from {table} where {column} = \'" + {value_var} + "\'";'.format(**ctx),
+        'String {sql_var_alt} = "select * from {table} where {column} = \'" + {value_var} + "\'";'.format(**ctx),
+        'String candidateSql = "update {table} set status = 1 where {column} = \'" + {value_var} + "\'";'.format(**ctx),
+        'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
+        'Statement {stmt_var} = {conn_var}.createStatement();'.format(**ctx),
+        '{stmt_var}.executeQuery("{static_exec_sql}");'.format(**ctx),
+    ])
+    return _wrap_body(rng, lines, ctx)
+
+
 def _vuln_sql_var_execute(rng: random.Random, ctx: Context) -> str:
     lines = _build_source_lines(rng, ctx)
     lines.extend([
@@ -204,6 +285,23 @@ def _vuln_sql_var_execute(rng: random.Random, ctx: Context) -> str:
         'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
         'Statement {stmt_var} = {conn_var}.createStatement();'.format(**ctx),
         '{rs_var} = {stmt_var}.executeQuery({sql_var});'.format(**ctx),
+    ])
+    return _wrap_body(rng, lines, ctx)
+
+
+def _vuln_multiline_alias_execute(rng: random.Random, ctx: Context) -> str:
+    lines = _build_source_lines(rng, ctx)
+    lines.extend([
+        (
+            "String {sql_var} =\n"
+            "    \"select * \" +\n"
+            "    \"from {table} \" +\n"
+            "    \"where {column} = '\" + {value_var} + \"'\";"
+        ).format(**ctx),
+        'String {sql_var_alt} = {sql_var};'.format(**ctx),
+        'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
+        'Statement {stmt_var} = {conn_var}.createStatement();'.format(**ctx),
+        '{stmt_var}.executeQuery({sql_var_alt});'.format(**ctx),
     ])
     return _wrap_body(rng, lines, ctx)
 
@@ -216,6 +314,19 @@ def _vuln_alias_execute(rng: random.Random, ctx: Context) -> str:
         'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
         'Statement {stmt_var} = {conn_var}.createStatement();'.format(**ctx),
         '{stmt_var}.executeUpdate({sql_var_alt});'.format(**ctx),
+    ])
+    return _wrap_body(rng, lines, ctx)
+
+
+def _vuln_prepare_alias_chain_execute(rng: random.Random, ctx: Context) -> str:
+    lines = _build_source_lines(rng, ctx)
+    lines.extend([
+        'String {sql_var} = "select * from {table} where {column} = \'" + {value_var} + "\'";'.format(**ctx),
+        'String {sql_var_alt} = {sql_var};'.format(**ctx),
+        'String finalSql = {sql_var_alt};'.format(**ctx),
+        'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
+        'PreparedStatement {prep_var} = {conn_var}.prepareStatement(finalSql);'.format(**ctx),
+        '{prep_var}.executeQuery();'.format(**ctx),
     ])
     return _wrap_body(rng, lines, ctx)
 
@@ -233,6 +344,20 @@ def _vuln_builder_execute(rng: random.Random, ctx: Context) -> str:
     return _wrap_body(rng, lines, ctx)
 
 
+def _vuln_prepared_order_suffix_execute(rng: random.Random, ctx: Context) -> str:
+    lines = _build_source_lines(rng, ctx)
+    lines.extend([
+        'String baseSql = "select * from {table} where {column} = ? order by ";'.format(**ctx),
+        'String {sql_var} = baseSql + {value_var};'.format(**ctx),
+        'String finalSql = {sql_var};'.format(**ctx),
+        'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
+        'PreparedStatement {prep_var} = {conn_var}.prepareStatement(finalSql);'.format(**ctx),
+        '{prep_var}.setString(1, {value_var});'.format(**ctx),
+        '{prep_var}.executeQuery();'.format(**ctx),
+    ])
+    return _wrap_body(rng, lines, ctx)
+
+
 def _vuln_format_execute(rng: random.Random, ctx: Context) -> str:
     lines = _build_source_lines(rng, ctx)
     lines.extend([
@@ -240,6 +365,23 @@ def _vuln_format_execute(rng: random.Random, ctx: Context) -> str:
         'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
         'Statement {stmt_var} = {conn_var}.createStatement();'.format(**ctx),
         '{stmt_var}.executeQuery({sql_var});'.format(**ctx),
+    ])
+    return _wrap_body(rng, lines, ctx)
+
+
+def _vuln_multiline_batch_alias_execute(rng: random.Random, ctx: Context) -> str:
+    lines = _build_source_lines(rng, ctx)
+    lines.extend([
+        'Connection {conn_var} = dataSource.getConnection();'.format(**ctx),
+        'Statement {stmt_var} = {conn_var}.createStatement();'.format(**ctx),
+        (
+            "String {sql_var} =\n"
+            "    \"delete from {table} \" +\n"
+            "    \"where {column} = '\" + {value_var} + \"'\";"
+        ).format(**ctx),
+        'String {sql_var_alt} = {sql_var};'.format(**ctx),
+        '{stmt_var}.addBatch({sql_var_alt});'.format(**ctx),
+        '{stmt_var}.executeBatch();'.format(**ctx),
     ])
     return _wrap_body(rng, lines, ctx)
 
@@ -328,13 +470,22 @@ SAFE_FAMILIES: List[SnippetBuilder] = [
     _safe_no_exec_sql_var,
     _safe_batch_prepared,
     _safe_mixed_safe_only,
+    _safe_multiline_prepared_sql,
+    _safe_prepared_two_binds,
+    _safe_prepared_three_binds,
+    _safe_multiline_prepared_two_binds,
+    _safe_tainted_noise_then_literal_exec,
 ]
 
 VULN_FAMILIES: List[SnippetBuilder] = [
     _vuln_sql_var_execute,
+    _vuln_multiline_alias_execute,
     _vuln_alias_execute,
+    _vuln_prepare_alias_chain_execute,
     _vuln_builder_execute,
+    _vuln_prepared_order_suffix_execute,
     _vuln_format_execute,
+    _vuln_multiline_batch_alias_execute,
     _vuln_prepare_tainted_execute,
     _vuln_batch_tainted_execute,
     _vuln_reassign_execute,
