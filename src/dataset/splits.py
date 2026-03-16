@@ -1,8 +1,8 @@
 """
-Dataset splitting helpers with coarse structural grouping.
+Dataset splitting helpers with normalized grouping.
 
 Groups are split as indivisible units to reduce near-duplicate leakage across
-train/validation/test while preserving class balance as much as possible.
+train, validation, and test while preserving class balance as much as possible.
 """
 
 from __future__ import annotations

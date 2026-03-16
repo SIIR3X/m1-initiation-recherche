@@ -2,7 +2,7 @@
 Vanilla RNN model builder for SQL injection detection.
 
 Builds a simple sequential model: Embedding -> SimpleRNN -> Dense.
-Designed as a baseline before testing LSTM and BiLSTM variants.
+Padding is masked so the recurrent layer only reads real tokens.
 """
 
 import tensorflow as tf
@@ -28,7 +28,11 @@ def build_model(
         A compiled Keras Sequential model.
     """
     model = tf.keras.Sequential([
-        tf.keras.layers.Embedding(input_dim=vocab_size, output_dim=embedding_dim),
+        tf.keras.layers.Embedding(
+            input_dim=vocab_size,
+            output_dim=embedding_dim,
+            mask_zero=True,
+        ),
         tf.keras.layers.SimpleRNN(rnn_units),
         tf.keras.layers.Dropout(dropout),
         tf.keras.layers.Dense(1, activation='sigmoid'),

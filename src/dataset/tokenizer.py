@@ -1,6 +1,4 @@
-"""
-Deterministic tokenization utilities for the structural SQL-flow vocabulary.
-"""
+"""Store deterministic tokenization utilities."""
 
 from __future__ import annotations
 
@@ -13,30 +11,19 @@ import numpy as np
 
 PAD_ID = 0
 OOV_TOKEN = '<OOV>'
-_BASE_VOCAB = [
-    'METHOD_START',
-    'METHOD_END',
-    'SQL_STRING_SAFE',
-    'SQL_STRING_TAINTED',
-    'PREPARE_SAFE',
-    'PREPARE_TAINTED',
-    'BIND_PARAM',
-    'BATCH_SAFE',
-    'BATCH_TAINTED',
-    'EXEC_SAFE',
-    'EXEC_TAINTED',
-    'EXEC_UNKNOWN',
-    'NO_SQL_EXEC',
-]
+_SPECIAL_TOKENS = ['METHOD_START', 'METHOD_END']
 
 
 @dataclass
 class FixedTokenizer:
+    """Store a simple deterministic tokenizer."""
+
     word_index: Dict[str, int]
     index_word: Dict[int, str]
     oov_token: str = OOV_TOKEN
 
     def texts_to_sequences(self, texts: List[str]) -> List[List[int]]:
+        """Convert texts to id sequences."""
         sequences: List[List[int]] = []
         oov_id = self.word_index[self.oov_token]
         for text in texts:
@@ -46,22 +33,21 @@ class FixedTokenizer:
 
 
 def build_tokenizer(texts: List[str]) -> FixedTokenizer:
-    """Fit and return a deterministic tokenizer on the given corpus."""
+    """Fit and return a deterministic tokenizer."""
     observed = {token for text in texts for token in text.split() if token}
-    ordered_tokens = [token for token in _BASE_VOCAB if token in observed]
-    extras = sorted(observed.difference(_BASE_VOCAB))
+    ordered_tokens = [token for token in _SPECIAL_TOKENS if token in observed]
+    ordered_tokens.extend(sorted(observed.difference(ordered_tokens)))
 
     word_index = {OOV_TOKEN: 1}
-    for token in ordered_tokens + extras:
-        if token not in word_index:
-            word_index[token] = len(word_index) + 1
+    for token in ordered_tokens:
+        word_index[token] = len(word_index) + 1
 
     index_word = {index: token for token, index in word_index.items()}
     return FixedTokenizer(word_index=word_index, index_word=index_word)
 
 
 def encode(tokenizer: FixedTokenizer, texts: List[str], maxlen: int) -> np.ndarray:
-    """Convert texts to a padded integer sequence matrix."""
+    """Convert texts to a padded integer matrix."""
     sequences = tokenizer.texts_to_sequences(texts)
     encoded = np.zeros((len(sequences), maxlen), dtype=np.int32)
 
@@ -74,10 +60,12 @@ def encode(tokenizer: FixedTokenizer, texts: List[str], maxlen: int) -> np.ndarr
 
 
 def save_tokenizer(tokenizer: FixedTokenizer, path: str) -> None:
-    with open(path, 'wb') as f:
-        pickle.dump(tokenizer, f)
+    """Save one tokenizer."""
+    with open(path, 'wb') as file_obj:
+        pickle.dump(tokenizer, file_obj)
 
 
 def load_tokenizer(path: str) -> FixedTokenizer:
-    with open(path, 'rb') as f:
-        return pickle.load(f)
+    """Load one tokenizer."""
+    with open(path, 'rb') as file_obj:
+        return pickle.load(file_obj)

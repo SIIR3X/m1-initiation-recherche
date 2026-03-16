@@ -3,7 +3,7 @@ Tokenize the dataset for RNN input and persist deterministic splits.
 
 Arguments:
     dataset_csv    CSV produced by 01_build_dataset.py
-    --maxlen N     Sequence length after padding (default: 150)
+    --maxlen N     Sequence length after padding (default: 256)
     --seed N       Random seed for the split generation (default: 42)
     --train_size F Train split ratio (default: 0.7)
     --val_size F   Validation split ratio (default: 0.1)
@@ -29,8 +29,8 @@ from src.preprocessing.code import preprocess
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description='Tokenize the SQL injection dataset.')
     parser.add_argument('dataset_csv', help='Input CSV (code_snippet, is_vulnerable)')
-    parser.add_argument('--maxlen', type=int, default=150,
-                        help='Padded sequence length (default: 150)')
+    parser.add_argument('--maxlen', type=int, default=256,
+                        help='Padded sequence length (default: 256)')
     parser.add_argument('--seed', type=int, default=42,
                         help='Random seed for grouped split generation (default: 42)')
     parser.add_argument('--train_size', type=float, default=0.7,
@@ -42,8 +42,9 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _load_rows(path: str) -> tuple[list[str], np.ndarray, int]:
+def _load_rows(path: str) -> tuple[list[str], list[str], np.ndarray, int]:
     snippets: list[str] = []
+    texts: list[str] = []
     labels: list[int] = []
     dropped = 0
 
@@ -55,17 +56,17 @@ def _load_rows(path: str) -> tuple[list[str], np.ndarray, int]:
                 dropped += 1
                 continue
             snippets.append(snippet)
+            texts.append(processed)
             labels.append(int(row['is_vulnerable']))
 
-    return snippets, np.asarray(labels, dtype=int), dropped
+    return snippets, texts, np.asarray(labels, dtype=int), dropped
 
 
 def main() -> None:
     args = parse_args()
 
-    raw_snippets, y, dropped = _load_rows(args.dataset_csv)
-    texts = [preprocess(snippet) for snippet in raw_snippets]
-    groups = [f"{label}:{structural_group_id(snippet)}" for snippet, label in zip(raw_snippets, y)]
+    raw_snippets, texts, y, dropped = _load_rows(args.dataset_csv)
+    groups = [f"{label}:{structural_group_id(text)}" for text, label in zip(texts, y)]
     split_indices = stratified_group_split(
         y,
         groups,

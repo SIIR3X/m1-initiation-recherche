@@ -61,7 +61,14 @@ def main() -> None:
     tokenizer = load_tokenizer(args.tokenizer)
     model = tf.keras.models.load_model(args.model)
 
-    texts = [preprocess(fn['body']) for fn in functions]
+    pairs = [(fn, preprocess(fn['body'])) for fn in functions]
+    pairs = [(fn, text) for fn, text in pairs if text]
+    if not pairs:
+        print("No SQL-related functions found.")
+        return
+
+    functions = [fn for fn, _ in pairs]
+    texts = [text for _, text in pairs]
     X_seq = encode(tokenizer, texts, maxlen)
     scores = model.predict(X_seq, verbose=0).flatten()
 

@@ -101,6 +101,11 @@ def _wrap_body(rng: random.Random, lines: List[str], ctx: Context) -> str:
     return block
 
 
+def _plain_body(lines: List[str]) -> str:
+    """Join lines without wrappers."""
+    return '\n'.join(lines)
+
+
 def _safe_prepared_inline(rng: random.Random, ctx: Context) -> str:
     lines = _build_source_lines(rng, ctx)
     lines.extend([
@@ -276,6 +281,74 @@ def _safe_tainted_noise_then_literal_exec(rng: random.Random, ctx: Context) -> s
         '{stmt_var}.executeQuery("{static_exec_sql}");'.format(**ctx),
     ])
     return _wrap_body(rng, lines, ctx)
+
+
+def _safe_single_bind_update(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String {sql_var} = "delete from {table} where {column} = ?";'.format(**ctx),
+        'PreparedStatement {prep_var} = conn.prepareStatement({sql_var});'.format(**ctx),
+        '{prep_var}.setInt(1, recordId);'.format(**ctx),
+        '{prep_var}.executeUpdate();'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _safe_concat_without_exec(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String {sql_var} = "select * from {table} where {column} = \'" + {value_var} + "\'";'.format(**ctx),
+        'return {sql_var};'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _safe_batch_loop_return_length(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String {sql_var} = "insert into {table} ({column}, status) " + "values (?, ?)";'.format(**ctx),
+        'PreparedStatement {prep_var} = conn.prepareStatement({sql_var});'.format(**ctx),
+        'for (String entry : values) {',
+        '    String cleaned = entry == null ? "" : entry.trim();',
+        '    {prep_var}.setString(1, cleaned);'.format(**ctx),
+        '    {prep_var}.setString(2, "ACTIVE");'.format(**ctx),
+        '    {prep_var}.addBatch();'.format(**ctx),
+        '}',
+        'return {prep_var}.executeBatch().length;'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _safe_builder_noise_then_literal_execute(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'StringBuilder {sql_var} = new StringBuilder("select * from {table} where {column} = \'");'.format(**ctx),
+        '{sql_var}.append({value_var});'.format(**ctx),
+        '{sql_var}.append("\'");'.format(**ctx),
+        'Statement {stmt_var} = conn.createStatement();'.format(**ctx),
+        '{stmt_var}.execute("select 1");'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _safe_update_two_binds_return_rows(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String {sql_var} = "update {table} set {column} = ? where id = ?";'.format(**ctx),
+        'PreparedStatement {prep_var} = conn.prepareStatement({sql_var});'.format(**ctx),
+        '{prep_var}.setString(1, {value_var});'.format(**ctx),
+        '{prep_var}.setInt(2, userId);'.format(**ctx),
+        'int rows = {prep_var}.executeUpdate();'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _safe_concat_noise_then_literal_return(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String {sql_var} = "delete from {table} where {column} = \'" + {value_var} + "\'";'.format(**ctx),
+        'String auditMessage = "candidate=" + {sql_var};'.format(**ctx),
+        'if (auditMessage.length() > 0) {',
+        '    auditMessage = auditMessage.trim();',
+        '}',
+        'Statement {stmt_var} = conn.createStatement();'.format(**ctx),
+        'return {stmt_var}.execute("select 1");'.format(**ctx),
+    ]
+    return _plain_body(lines)
 
 
 def _vuln_sql_var_execute(rng: random.Random, ctx: Context) -> str:
@@ -461,6 +534,107 @@ def _vuln_unsafe_then_safe(rng: random.Random, ctx: Context) -> str:
     return _wrap_body(rng, lines, ctx)
 
 
+def _vuln_single_concat_query(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String {sql_var} = "select * from {table} where {column} = \'" + {value_var} + "\'";'.format(**ctx),
+        'Statement {stmt_var} = conn.createStatement();'.format(**ctx),
+        'ResultSet {rs_var} = {stmt_var}.executeQuery({sql_var});'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _vuln_builder_query_result(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'StringBuilder {sql_var} = new StringBuilder("select * from {table} where {column} = \'");'.format(**ctx),
+        '{sql_var}.append({value_var});'.format(**ctx),
+        '{sql_var}.append("\' order by id");'.format(**ctx),
+        'Statement {stmt_var} = conn.createStatement();'.format(**ctx),
+        'ResultSet {rs_var} = {stmt_var}.executeQuery({sql_var}.toString());'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _vuln_prepare_alias_query(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String {sql_var} = "select * from {table} where {column} = \'" + {value_var} + "\'";'.format(**ctx),
+        'String {sql_var_alt} = {sql_var};'.format(**ctx),
+        'PreparedStatement {prep_var} = conn.prepareStatement({sql_var_alt});'.format(**ctx),
+        '{prep_var}.executeQuery();'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _vuln_safe_then_unsafe_query(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String {sql_var_alt} = "select * from {table} where {column} = ?";'.format(**ctx),
+        'PreparedStatement {prep_var} = conn.prepareStatement({sql_var_alt});'.format(**ctx),
+        '{prep_var}.setString(1, ownerId);'.format(**ctx),
+        'String {sql_var} = "select * from {table} where {column} = \'" + {value_var} + "\'";'.format(**ctx),
+        'Statement {stmt_var} = conn.createStatement();'.format(**ctx),
+        'ResultSet {rs_var} = {stmt_var}.executeQuery({sql_var});'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _vuln_batch_concat_execute(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'Statement {stmt_var} = conn.createStatement();'.format(**ctx),
+        'for (String entry : values) {',
+        '    String cleaned = entry == null ? "" : entry.trim();',
+        '    {stmt_var}.addBatch("update {table} set {column} = \'" + cleaned + "\'");'.format(**ctx),
+        '}',
+        '{stmt_var}.executeBatch();'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _vuln_batch_alias_loop_execute(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'Statement {stmt_var} = conn.createStatement();'.format(**ctx),
+        'for (String token : values) {',
+        '    String {sql_var} = "delete from {table} where {column} = \'" + token + "\'";'.format(**ctx),
+        '    {stmt_var}.addBatch({sql_var});'.format(**ctx),
+        '}',
+        '{stmt_var}.executeBatch();'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _vuln_prepared_order_alias_query(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String baseSql = "select * from {table} where {column} = ? order by ";'.format(**ctx),
+        'String orderSql = baseSql + {value_var};'.format(**ctx),
+        'String aliasSql = orderSql;'.format(**ctx),
+        'PreparedStatement {prep_var} = conn.prepareStatement(aliasSql);'.format(**ctx),
+        '{prep_var}.setString(1, category == null ? "" : category.trim());'.format(**ctx),
+        'ResultSet {rs_var} = {prep_var}.executeQuery();'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _vuln_helper_chain_execute(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String baseSql = "select count(*) from {table} where {column} = \'" ;'.format(**ctx),
+        'String cleaned = {value_var} == null ? "" : {value_var}.trim();'.format(**ctx),
+        'String finalValue = cleaned + "\'";',
+        'String querySql = baseSql + finalValue;',
+        'Statement {stmt_var} = conn.createStatement();'.format(**ctx),
+        'return {stmt_var}.execute(querySql);'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
+def _vuln_hidden_helper_execute(rng: random.Random, ctx: Context) -> str:
+    lines = [
+        'String ignoredValue = slug == null ? "" : slug.trim();',
+        'String rawValue = {value_var} == null ? "" : {value_var}.trim();'.format(**ctx),
+        'String querySql = "select count(*) from {table} where {column} = \'" + rawValue;'.format(**ctx),
+        'Statement {stmt_var} = conn.createStatement();'.format(**ctx),
+        'return {stmt_var}.execute(querySql);'.format(**ctx),
+    ]
+    return _plain_body(lines)
+
+
 SAFE_FAMILIES: List[SnippetBuilder] = [
     _safe_prepared_inline,
     _safe_prepared_sql_var,
@@ -475,14 +649,23 @@ SAFE_FAMILIES: List[SnippetBuilder] = [
     _safe_prepared_three_binds,
     _safe_multiline_prepared_two_binds,
     _safe_tainted_noise_then_literal_exec,
+    _safe_single_bind_update,
+    _safe_concat_without_exec,
+    _safe_batch_loop_return_length,
+    _safe_builder_noise_then_literal_execute,
+    _safe_update_two_binds_return_rows,
+    _safe_concat_noise_then_literal_return,
 ]
 
 VULN_FAMILIES: List[SnippetBuilder] = [
     _vuln_sql_var_execute,
+    _vuln_single_concat_query,
     _vuln_multiline_alias_execute,
     _vuln_alias_execute,
     _vuln_prepare_alias_chain_execute,
+    _vuln_prepare_alias_query,
     _vuln_builder_execute,
+    _vuln_builder_query_result,
     _vuln_prepared_order_suffix_execute,
     _vuln_format_execute,
     _vuln_multiline_batch_alias_execute,
@@ -491,5 +674,11 @@ VULN_FAMILIES: List[SnippetBuilder] = [
     _vuln_reassign_execute,
     _vuln_direct_concat_execute,
     _vuln_safe_then_unsafe,
+    _vuln_safe_then_unsafe_query,
     _vuln_unsafe_then_safe,
+    _vuln_batch_concat_execute,
+    _vuln_batch_alias_loop_execute,
+    _vuln_prepared_order_alias_query,
+    _vuln_helper_chain_execute,
+    _vuln_hidden_helper_execute,
 ]
