@@ -1,4 +1,5 @@
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+LOCALIZATION_TOTAL ?= 4000
 
 download:
 	bash scripts/00_download_dataset.sh
@@ -10,10 +11,10 @@ clean:
 	rm -f models/*
 
 build_dataset:
-	$(PYTHON) scripts/01_build_dataset.py ./data/raw/CWE89_SQL_Injection/ ./data/processed/dataset.csv --n_total 10000 --safe_pct 50
+	$(PYTHON) scripts/01_build_dataset.py ./data/raw/CWE89_SQL_Injection/ ./data/processed/localization_dataset.csv --n_total $(LOCALIZATION_TOTAL)
 
 tokenize:
-	$(PYTHON) scripts/02_tokenize_dataset.py ./data/processed/dataset.csv --maxlen 256
+	$(PYTHON) scripts/02_tokenize_dataset.py ./data/processed/localization_dataset.csv --maxlen 256 --radius 2
 
 grid_search:
 	$(PYTHON) scripts/03_grid_search.py --cell_type lstm --epochs 12 --batch_size 2048
@@ -22,7 +23,7 @@ evaluate:
 	$(PYTHON) scripts/04_evaluate_model.py
 
 predict:
-	$(PYTHON) scripts/05_predict.py $(or $(FILE),data/samples/TestFunctions.java) --include_sql_without_sink
+	$(PYTHON) scripts/05_predict.py $(or $(FILE),data/samples/TestFunctions.java)
 
 pipeline:
 	make build_dataset && make tokenize && make grid_search && make evaluate

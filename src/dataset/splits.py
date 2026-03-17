@@ -83,3 +83,40 @@ def stratified_group_split(
         val=np.asarray(sorted(_indices_for_groups(group_arr, val_groups)), dtype=int),
         test=np.asarray(sorted(_indices_for_groups(group_arr, test_groups)), dtype=int),
     )
+
+
+def group_split(
+    groups: Iterable[str],
+    *,
+    train_size: float = 0.7,
+    val_size: float = 0.1,
+    test_size: float = 0.2,
+    seed: int = 42,
+) -> SplitIndices:
+    """Create train/val/test indices while keeping each group in one split."""
+    if not np.isclose(train_size + val_size + test_size, 1.0):
+        raise ValueError("train_size + val_size + test_size must equal 1.0")
+
+    group_arr = np.asarray(list(groups))
+    unique_groups = np.unique(group_arr)
+
+    train_groups, temp_groups = train_test_split(
+        unique_groups,
+        train_size=train_size,
+        random_state=seed,
+        shuffle=True,
+    )
+
+    val_ratio_within_temp = val_size / (val_size + test_size)
+    val_groups, test_groups = train_test_split(
+        temp_groups,
+        train_size=val_ratio_within_temp,
+        random_state=seed,
+        shuffle=True,
+    )
+
+    return SplitIndices(
+        train=np.asarray(sorted(_indices_for_groups(group_arr, train_groups)), dtype=int),
+        val=np.asarray(sorted(_indices_for_groups(group_arr, val_groups)), dtype=int),
+        test=np.asarray(sorted(_indices_for_groups(group_arr, test_groups)), dtype=int),
+    )

@@ -1,9 +1,0 @@
-vocab_size=110
-maxlen=256
-n_samples=10000
-n_vulnerable=5000
-n_dropped_empty=0
-train_samples=6398
-val_samples=633
-test_samples=2969
-seed=42

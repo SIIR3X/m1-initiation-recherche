@@ -1,0 +1,10 @@
+vocab_size=142
+maxlen=256
+radius=2
+n_functions=4000
+n_line_samples=80906
+n_positive_lines=10507
+train_samples=57425
+val_samples=8009
+test_samples=15472
+seed=42

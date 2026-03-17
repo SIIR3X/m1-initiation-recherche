@@ -6,7 +6,7 @@ dataset building and inference pipelines.
 """
 
 import re
-from typing import List, Dict
+from typing import Any, Dict, List
 
 
 # SQL patterns used to filter relevant functions
@@ -30,7 +30,15 @@ _METHOD_PATTERN = re.compile(
 _LABEL_PATTERN = re.compile(r'//\s*@(vulnerable|safe)\s*$', re.IGNORECASE)
 
 
-def extract_functions(source: str) -> List[Dict[str, str]]:
+def _line_index_for_offset(line_start_offsets: List[int], offset: int) -> int:
+    """Return the zero based line index for one character offset."""
+    return next(
+        (index for index, line_offset in reversed(list(enumerate(line_start_offsets))) if line_offset <= offset),
+        0,
+    )
+
+
+def extract_functions(source: str) -> List[Dict[str, Any]]:
     """Extract all methods from a Java source string.
 
     Returns a list of dicts with keys 'name', 'body', and optionally 'label'
@@ -48,10 +56,7 @@ def extract_functions(source: str) -> List[Dict[str, str]]:
     def label_before(match_start: int):
         """Return True/False/None depending on annotation before method."""
         # Find which line the method signature starts on
-        idx = next(
-            (i for i, off in reversed(list(enumerate(line_start_offsets))) if off <= match_start),
-            None,
-        )
+        idx = _line_index_for_offset(line_start_offsets, match_start)
         if idx is None or idx == 0:
             return None
         prev_line = lines[idx - 1]
@@ -73,6 +78,9 @@ def extract_functions(source: str) -> List[Dict[str, str]]:
                     entry = {
                         'name': match.group(1),
                         'body': source[start:i + 1],
+                        'source': source[match.start():i + 1],
+                        'start_line': _line_index_for_offset(line_start_offsets, match.start()) + 1,
+                        'body_start_line': _line_index_for_offset(line_start_offsets, start) + 1,
                     }
                     lbl = label_before(match.start())
                     if lbl is not None:
