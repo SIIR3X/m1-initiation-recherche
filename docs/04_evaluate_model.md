@@ -1,63 +1,52 @@
-# 04 - Evaluation du modele
+# 04 - Evaluation du modele M2
 
 ## But
-Cette etape evalue `model_best.keras` sur le split `test` cree a l etape 02.
-Elle mesure la qualite interne du modele sur des exemples jamais vus pendant
-l entrainement.
+Cette etape evalue `model_lines_best.keras` sur le split `test` cree a
+l etape 02. Elle mesure la qualite interne du localisateur ligne par ligne.
 
 ## Entree
-- `X_test.npy`
-- `y_test.npy`
-- `model_best.keras`
+- `X_test_lines.npy`
+- `y_test_lines.npy`
+- `line_manifest.csv`
+- `model_lines_best.keras`
 
-Le script ne recree pas de split. Il reutilise exactement le split deja fige.
+Le script ne recree pas le split. Il reutilise exactement le test deja fige.
 
 ## Ce que fait le script
-1. Charger le split `test`.
+1. Charger `X_test_lines` et `y_test_lines`.
 2. Charger le modele Keras.
-3. Predire une probabilite pour chaque sequence.
+3. Predire une probabilite pour chaque ligne.
 4. Appliquer le seuil `0.5`.
-5. Calculer les metriques principales.
-6. Sauvegarder un rapport texte et une matrice de confusion.
+5. Calculer les metriques de ligne.
+6. Recomposer ensuite les fonctions du split `test`.
+7. Calculer un `exact match` par fonction.
 
 ## Metriques calculees
-- `accuracy`
-- `precision`
-- `recall`
-- `f1-score`
-- `classification_report`
-- `confusion_matrix`
+- `Line accuracy`
+- `Line precision`
+- `Line recall`
+- `Line F1-score`
+- `Function exact match`
 
-Convention :
-- `0` = safe
-- `1` = vulnerable
-
-## Comment lire les erreurs
-- faux positif : une methode safe predite vulnerable
-- faux negatif : une methode vulnerable predite safe
-
-Dans ce projet, les deux sont importants :
-- les faux negatifs ratent une faille
-- les faux positifs degradent la robustesse sur les cas safe complexes
-
-## Limite importante
-Le split `test` interne ne suffit pas pour juger la robustesse finale.
-Il faut aussi regarder la prediction sur `data/samples/TestFunctions.java`, car
-ce fichier contient des motifs plus durs :
-- SQL multi ligne
-- alias
-- batch
-- SQL construit mais non execute
-- fonctions `NO_SQL`
+Le `Function exact match` est la metrique la plus dure.
+Une seule ligne en trop ou manquante suffit a rendre une fonction incorrecte.
 
 ## Fichiers produits
 | Fichier | Description |
 |---|---|
-| `evaluation_report.txt` | rapport texte complet |
-| `confusion_matrix.png` | matrice de confusion |
+| `evaluation_report_lines.txt` | rapport texte final |
 
-## Utilisation
+## Limite utile a garder en tete
+Le split `test` interne reste important, mais il ne suffit pas a lui seul.
+La robustesse finale se verifie aussi sur `data/samples/TestFunctions.java`,
+car ce fichier contient les motifs de reference du projet.
+
+## Commandes
 ```bash
-python scripts/04_evaluate_model.py --model data/processed/model_best.keras
+python scripts/04_evaluate_model.py --model data/processed/model_lines_best.keras
 make evaluate
 ```
+
+## Modules relies
+- `scripts/04_evaluate_model.py`
+- `data/processed/line_manifest.csv`

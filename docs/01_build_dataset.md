@@ -1,66 +1,65 @@
-# 01 - Construction du dataset
+# 01 - Construction du dataset M2
 
 ## But
-Cette etape construit `data/processed/dataset.csv` a partir de Juliet puis
-complete le corpus avec des snippets synthetiques. La version finale garde :
-- des methodes SQL safe
-- des methodes SQL vulnerable
-- des methodes sans SQL, encodees ensuite comme `NO_SQL`
+Cette etape construit `data/processed/localization_dataset.csv`.
+Le dataset final contient uniquement des methodes vulnerables, car le modele 2
+sert a localiser les lignes d une faille deja presente.
 
 ## Regle de label
-- `1` si la methode execute localement un SQL tainted
-- `0` sinon
+Chaque fonction garde une liste de lignes vulnerables.
+Une ligne est ciblee si :
+- elle construit une variable SQL dangereuse utilisee plus tard
+- elle est un sink JDBC qui execute ce SQL dangereux
 
-Le label Juliet n est donc pas utilise tel quel. Le label est recalcule a partir
-du corps reel de la methode.
+Donc on ne produit plus un simple label `SAFE` ou `VULNERABLE`.
+On produit une localisation ligne par ligne.
+
+## Entree
+- fonctions Juliet en `java.sql`
+- snippets synthetiques vulnerables
+
+Le label Juliet n est pas pris tel quel.
+Les lignes cibles sont recalculees a partir du corps de la methode.
 
 ## Etapes
 1. Parcourir les fichiers `.java` de Juliet.
 2. Extraire les methodes avec `extract_functions(...)`.
-3. Nettoyer leur corps et appeler `preprocess(...)`.
-4. Garder toute methode dont le preprocessing produit une sequence non vide.
-5. Recalculer `is_vulnerable` avec `is_structurally_vulnerable(...)`.
-6. Dedoublonner les couples `(code_snippet, is_vulnerable)`.
-7. Si `--n_total` est demande, ajouter des snippets synthetiques valides.
-
-## Choix final pour l augmentation
-Le build final reserve volontairement une place aux snippets synthetiques :
-- cible `10000` exemples
-- cible `5000` safe et `5000` vulnerable
-- au moins `1000` synthetiques safe
-- au moins `1000` synthetiques vulnerable
-
-Concretement, le script limite une partie des exemples Juliet pour laisser une
-place aux familles synthetiques utiles. Cela evite de perdre les cas difficiles
-quand Juliet contient trop de `SAFE`.
+3. Garder seulement les methodes reconnues comme vulnerables localement.
+4. Calculer `vulnerable_lines` avec `analyze_function_lines(...)`.
+5. Dedoublonner les couples `(function_source, vulnerable_lines)`.
+6. Si `--n_total` est demande, completer avec des snippets synthetiques.
 
 ## Familles synthetiques importantes
-- `PreparedStatement` safe avec `setXxx(...)`
-- concat, `String.format`, `StringBuilder`, alias, batch vulnerable
-- SQL construit mais jamais execute
-- SQL dangereux construit puis execution finale d un litteral safe
-- methodes `NO_SQL`
+- concat SQL executee
+- alias simple ou chaine d alias
+- `PreparedStatement` tainted execute plus bas
+- `StringBuilder`, `String.format`, batch
+- SQL multi ligne
+- flux mixte safe puis unsafe dans la meme fonction
 
-Chaque snippet synthetique est controle avant ajout :
-- `preprocess(snippet)` doit etre non vide
-- `is_structurally_vulnerable(snippet)` doit correspondre au label attendu
+L augmentation sert surtout a couvrir les motifs que Juliet voit peu.
 
-## Sortie
-| Colonne | Description |
+## Colonnes du CSV
+| Colonne | Sens |
 |---|---|
-| `code_snippet` | corps de methode Java nettoye |
-| `is_vulnerable` | `0` ou `1` |
+| `function_name` | nom de la methode |
+| `function_source` | source complete de la methode |
+| `vulnerable_lines` | liste JSON des lignes cibles |
+| `n_vulnerable_lines` | nombre de lignes cibles |
+| `origin` | `juliet` ou `synthetic` |
 
-## Utilisation
+## Fichier produit
+- `data/processed/localization_dataset.csv`
+
+## Commandes
 ```bash
-python scripts/01_build_dataset.py <juliet_dir> <output.csv>
-python scripts/01_build_dataset.py <juliet_dir> <output.csv> --n_total 10000 --safe_pct 50
+python scripts/01_build_dataset.py <juliet_dir> data/processed/localization_dataset.csv
+python scripts/01_build_dataset.py <juliet_dir> data/processed/localization_dataset.csv --n_total 4000
 make build_dataset
 ```
 
 ## Modules relies
 - `scripts/01_build_dataset.py`
-- `src/parsing/juliet.py`
-- `src/dataset/augmentation.py`
-- `src/dataset/augmentation_builders.py`
-- `src/preprocessing/code.py`
+- `src/localization/dataset.py`
+- `src/localization/labels.py`
+- `src/parsing/java.py`

@@ -1,61 +1,59 @@
 # 05 - Prediction sur un fichier Java
 
 ## But
-Cette etape applique le modele entraine a un fichier Java complet. Le script
-passe methode par methode, reutilise le meme preprocessing que pendant
-l entrainement, puis affiche un tableau lisible.
+Cette etape applique le modele M2 a un fichier Java complet et renvoie, pour
+chaque methode, la liste des lignes vulnerables predites.
+
+Le modele 2 n essaye pas de dire si une fonction est safe ou non.
+Il sert a localiser les lignes d une faille deja supposee presente.
 
 ## Chaine de prediction
 1. Lire le fichier Java.
-2. Extraire toutes les methodes avec `extract_functions(...)`.
-3. Appliquer `preprocess(...)` a chaque corps.
-4. Encoder avec `tokenizer.pkl`.
-5. Predire avec `model_best.keras`.
-6. Afficher le score vulnerable et le score safe.
+2. Extraire les methodes avec `extract_functions(...)`.
+3. Normaliser chaque methode ligne par ligne.
+4. Construire la fenetre de contexte autour de chaque ligne.
+5. Encoder avec `tokenizer_lines.pkl`.
+6. Predire une probabilite pour chaque ligne.
+7. Appliquer `refine_predicted_lines(...)` pour nettoyer quelques cas locaux.
 
-## Point important de la version finale
-Le script ne filtre plus seulement les methodes SQL. Il analyse aussi les
-methodes sans SQL, qui sont converties en profils `NO_SQL`. Cela permet
-d afficher et de classer comme `SAFE` des fonctions comme :
-- `buildNonSqlTemplate(...)`
-- `computeRetryWindow(...)`
-
-L option `--include_sql_without_sink` est conservee pour compatibilite, mais le
-script examine maintenant toutes les methodes extraites.
-
-## Lecture des scores
-- score proche de `1` : vulnerable
-- score proche de `0` : safe
-- seuil de decision : `0.5`
+## Sortie console
+Le script affiche un tableau avec :
+- le nom de la methode
+- les lignes predites
+- les lignes attendues si des annotations sont presentes
+- `OK` ou `WRONG`
 
 ## Annotations reconnues
-Si le fichier contient `// @safe` ou `// @vulnerable`, le script affiche aussi :
-- la verite terrain
-- `OK` ou `WRONG`
-- une accuracy finale
+Si le fichier contient `// @vulnerable` ou `// @safe`, le script compare la
+prediction a la verite terrain.
 
-## Exemples de sorties attendues
-- concat SQL executee : vulnerable
-- `PreparedStatement` avec `setXxx(...)` : safe
-- SQL construit mais jamais execute : safe
-- methode sans SQL : safe via `NO_SQL`
+Dans la pratique du projet, le set de test principal est vulnerable-only.
+On utilise donc souvent :
+- `--only_annotated_vulnerable`
 
 ## Fichiers requis
 | Fichier | Produit par |
 |---|---|
-| `model_best.keras` | `03_grid_search.py` ou selection finale |
-| `tokenizer.pkl` | `02_tokenize_dataset.py` |
-| `stats.txt` | `02_tokenize_dataset.py` |
+| `model_lines_best.keras` | `03_grid_search.py` |
+| `tokenizer_lines.pkl` | `02_tokenize_dataset.py` |
+| `stats_lines.txt` | `02_tokenize_dataset.py` |
 
-## Utilisation
+## Commandes
 ```bash
 make predict
 make predict FILE=data/samples/TestFunctions.java
-python scripts/05_predict.py data/samples/TestFunctions.java
+python scripts/05_predict.py data/samples/TestFunctions.java --only_annotated_vulnerable
 ```
 
-## Ce qu il faut verifier
-Quand on teste un nouveau modele, il faut regarder en priorite :
-1. les fonctions `NO_SQL`
-2. les fonctions safe avec SQL construit mais non execute
-3. les fonctions vulnerable avec alias, format, builder ou batch
+## Package autonome
+Le dossier `model2/` embarque une version autonome de cette prediction.
+Le script `model2/code/postprocess.py` :
+- lit `model2/input.java`
+- affiche le tableau des methodes et lignes vulnerables
+- ecrit un recap dans `model2/output.java`
+
+## Modules relies
+- `scripts/05_predict.py`
+- `src/localization/preprocessing.py`
+- `src/localization/postprocessing.py`
+- `src/parsing/java.py`

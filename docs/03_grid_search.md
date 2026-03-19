@@ -1,79 +1,70 @@
-# 03 - Entrainement et grid search
+# 03 - Entrainement du localisateur
 
 ## But
-Cette etape entraine plusieurs modeles recurrentiels et garde le meilleur selon
-une priorite simple :
-- robustesse sur `data/samples/TestFunctions.java`
-- puis `val_accuracy`
-- puis `val_loss`
+Cette etape entraine le modele M2 et garde le meilleur selon la robustesse sur
+`data/samples/TestFunctions.java`, puis selon la validation interne.
 
-Dans la version finale, la famille retenue est `LSTM`.
+Le script garde son nom `grid_search`, mais il sert surtout a tester quelques
+configurations proches et a sauvegarder le meilleur modele ligne par ligne.
 
 ## Entree
-- `X_train.npy`, `y_train.npy`
-- `X_val.npy`, `y_val.npy`
-- `stats.txt`
+- `X_train_lines.npy`, `y_train_lines.npy`
+- `X_val_lines.npy`, `y_val_lines.npy`
+- `tokenizer_lines.pkl`
+- `stats_lines.txt`
 
-## Architecture finale
-Chaque modele suit cette structure :
+## Architecture
+Chaque configuration suit la meme structure :
 1. `Embedding(mask_zero=True)`
 2. `LSTM`
 3. `Dropout`
 4. `Dense(1, sigmoid)`
 
-Le padding est masque, donc le `LSTM` ne lit pas les zeros ajoutes a droite.
+La sortie est une probabilite qu une ligne soit ciblee.
 
 ## Ce que fait le script
 1. Charger `train` et `val`.
 2. Lire `vocab_size` et `maxlen`.
 3. Reequilibrer `train` avec `RandomOverSampler`.
-4. Tester la grille d hyperparametres.
-5. Utiliser `EarlyStopping` et `ReduceLROnPlateau`.
-6. Garder le meilleur selon la suite de robustesse, puis `val_accuracy`, puis `val_loss`.
+4. Entrainer chaque configuration avec `EarlyStopping`.
+5. Evaluer chaque modele sur `TestFunctions.java`.
+6. Garder le meilleur selon :
+   - `robust_exact_match`
+   - puis `val_accuracy`
+   - puis `val_loss`
 
-## Grille testee
-| Parametre | Valeurs |
-|---|---|
-| `embedding_dim` | `32`, `64` |
-| `rnn_units` | `32`, `64` |
-| `dropout` | `0.3`, `0.4`, `0.5` |
-
-Cela fait `12` combinaisons.
-
-## Choix pratiques retenus
-La commande `make grid_search` lance :
+## Grille par defaut
+Avec `make grid_search`, le script teste :
 - `cell_type=lstm`
 - `epochs=12`
 - `batch_size=2048`
+- `embedding_dim` dans `64, 96`
+- `rnn_units` cales sur `embedding_dim`
+- `dropout` dans `0.2, 0.3`
 
-Le script accepte encore `simple_rnn`, mais ce n est plus le choix de reference.
-
-## Point important
-Le score de validation interne reste utile, mais la robustesse finale est aussi
-verifiee sur `data/samples/TestFunctions.java`. Ce fichier contient les motifs
-qui comptent vraiment pour le projet :
-- SQL vulnerable avec concat, alias, format, builder, batch
-- SQL safe avec `PreparedStatement`
-- SQL construit sans execution
-- methodes `NO_SQL`
-
-Le script calcule donc aussi :
-- `robustness_accuracy`
-- la liste des methodes encore en erreur
-
-Le modele final est choisi selon :
-1. `robustness_accuracy`
-2. `val_accuracy`
-3. `val_loss`
+## Pourquoi la robustesse passe en premier
+Le projet ne vise pas un simple score de classification.
+On veut retrouver exactement la liste de lignes sur des patterns reels :
+- alias
+- `PreparedStatement` tainted
+- `StringBuilder`
+- SQL multi ligne
+- flux mixes safe puis unsafe
 
 ## Fichiers produits
 | Fichier | Description |
 |---|---|
-| `grid_search_results.csv` | une ligne par combinaison |
-| `model_best.keras` | meilleur modele sauvegarde |
+| `model_lines_best.keras` | meilleur modele sauvegarde |
+| `grid_search_results_lines.csv` | resume des configurations testees |
 
-## Utilisation
+## Commandes
 ```bash
 python scripts/03_grid_search.py --cell_type lstm --epochs 12 --batch_size 2048
 make grid_search
 ```
+
+## Modules relies
+- `scripts/03_grid_search.py`
+- `src/model/rnn.py`
+- `src/localization/preprocessing.py`
+- `src/localization/postprocessing.py`
