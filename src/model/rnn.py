@@ -24,16 +24,18 @@ def build_model(
     rnn_units: int = 64,
     dropout: float = 0.3,
     cell_type: str = 'simple_rnn',
+    learning_rate: float = 0.001,
 ) -> tf.keras.Sequential:
     """Build and compile one recurrent model.
 
     Args:
-        vocab_size:    Number of unique tokens in the vocabulary (+ 1 for padding).
-        maxlen:        Fixed input sequence length.
-        embedding_dim: Embedding vector size.
-        rnn_units:     Number of recurrent hidden units.
-        dropout:       Dropout rate applied after the RNN layer.
-        cell_type:     Recurrent cell type.
+        vocab_size:     Number of unique tokens in the vocabulary (+ 1 for padding).
+        maxlen:         Fixed input sequence length.
+        embedding_dim:  Embedding vector size.
+        rnn_units:      Number of recurrent hidden units.
+        dropout:        Dropout rate applied after the RNN layer.
+        cell_type:      Recurrent cell type.
+        learning_rate:  Adam learning rate.
 
     Returns:
         A compiled Keras Sequential model.
@@ -49,5 +51,9 @@ def build_model(
         tf.keras.layers.Dense(1, activation='sigmoid'),
     ])
     model.build(input_shape=(None, maxlen))
-    model.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])
+    model.compile(
+        optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate),
+        loss='binary_crossentropy',
+        metrics=['accuracy'],
+    )
     return model

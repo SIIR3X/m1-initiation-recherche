@@ -59,10 +59,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--cell_type', choices=['simple_rnn', 'lstm'], default='lstm')
     parser.add_argument('--epochs', type=int, default=12)
     parser.add_argument('--batch_size', type=int, default=2048)
-    parser.add_argument('--embedding_dims', default='64,96')
-    parser.add_argument('--rnn_units_grid', default='')
-    parser.add_argument('--dropouts', default='0.2,0.3')
-    parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--embedding_dims', default='8,16,32')
+    parser.add_argument('--rnn_units_grid', default='64,128')
+    parser.add_argument('--dropouts', default='0.1,0.2,0.3')
+    parser.add_argument('--learning_rates', default='0.001,0.0005')
+    parser.add_argument('--seed', type=int, default=57)
     return parser.parse_args()
 
 
@@ -173,6 +174,7 @@ def main() -> None:
     embedding_dims = _parse_int_grid(args.embedding_dims)
     unit_grid = _parse_int_grid(args.rnn_units_grid) if args.rnn_units_grid.strip() else embedding_dims
     dropouts = _parse_float_grid(args.dropouts)
+    learning_rates = _parse_float_grid(args.learning_rates)
 
     print(f'Cell type: {args.cell_type}')
     print(f'Train: {len(X_train_balanced)} | Val: {len(X_val)}')
@@ -187,62 +189,68 @@ def main() -> None:
     for embedding_dim in embedding_dims:
         for rnn_units in unit_grid:
             for dropout in dropouts:
-                model = build_model(
-                    vocab_size=vocab_size,
-                    maxlen=maxlen,
-                    embedding_dim=embedding_dim,
-                    rnn_units=rnn_units,
-                    dropout=dropout,
-                    cell_type=args.cell_type,
-                )
+                for learning_rate in learning_rates:
+                    set_reproducible_seed(args.seed)
+                    model = build_model(
+                        vocab_size=vocab_size,
+                        maxlen=maxlen,
+                        embedding_dim=embedding_dim,
+                        rnn_units=rnn_units,
+                        dropout=dropout,
+                        cell_type=args.cell_type,
+                        learning_rate=learning_rate,
+                    )
 
-                callbacks = [
-                    tf.keras.callbacks.EarlyStopping(monitor='val_loss', patience=4, restore_best_weights=True),
-                    tf.keras.callbacks.ReduceLROnPlateau(
-                        monitor='val_loss',
-                        factor=0.5,
-                        patience=2,
-                        min_lr=1e-5,
-                    ),
-                ]
+                    callbacks = [
+                        tf.keras.callbacks.EarlyStopping(monitor='val_loss', patience=8, restore_best_weights=True),
+                        tf.keras.callbacks.ReduceLROnPlateau(
+                            monitor='val_loss',
+                            factor=0.5,
+                            patience=4,
+                            min_lr=1e-5,
+                        ),
+                    ]
 
-                history = model.fit(
-                    X_train_balanced,
-                    y_train_balanced,
-                    epochs=args.epochs,
-                    batch_size=args.batch_size,
-                    validation_data=(X_val, y_val),
-                    callbacks=callbacks,
-                    verbose=0,
-                )
+                    history = model.fit(
+                        X_train_balanced,
+                        y_train_balanced,
+                        epochs=args.epochs,
+                        batch_size=args.batch_size,
+                        validation_data=(X_val, y_val),
+                        callbacks=callbacks,
+                        verbose=0,
+                    )
 
-                val_acc = float(max(history.history['val_accuracy']))
-                val_loss = float(min(history.history['val_loss']))
-                epochs_done = len(history.history['val_loss'])
-                robust_acc, wrong_names = _robust_exact_match(model, tokenizer, stats, args.test_java)
+                    val_acc = float(max(history.history['val_accuracy']))
+                    val_loss = float(min(history.history['val_loss']))
+                    epochs_done = len(history.history['val_loss'])
+                    robust_acc, wrong_names = _robust_exact_match(model, tokenizer, stats, args.test_java)
 
-                results.append({
-                    'embedding_dim': embedding_dim,
-                    'rnn_units': rnn_units,
-                    'dropout': dropout,
-                    'epochs_done': epochs_done,
-                    'val_accuracy': val_acc,
-                    'val_loss': val_loss,
-                    'robust_exact_match': robust_acc,
-                    'wrong_functions': '|'.join(wrong_names),
-                })
+                    results.append({
+                        'embedding_dim': embedding_dim,
+                        'rnn_units': rnn_units,
+                        'dropout': dropout,
+                        'learning_rate': learning_rate,
+                        'epochs_done': epochs_done,
+                        'val_accuracy': val_acc,
+                        'val_loss': val_loss,
+                        'robust_exact_match': robust_acc,
+                        'wrong_functions': '|'.join(wrong_names),
+                    })
 
-                print(
-                    'Config '
-                    f'emb={embedding_dim} units={rnn_units} dropout={dropout:.1f} '
-                    f'val_acc={val_acc:.4f} val_loss={val_loss:.4f} robust={robust_acc:.4f}'
-                )
+                    print(
+                        'Config '
+                        f'emb={embedding_dim} units={rnn_units} dropout={dropout:.1f} '
+                        f'lr={learning_rate} '
+                        f'val_acc={val_acc:.4f} val_loss={val_loss:.4f} '
+                        f'epochs={epochs_done} robust={robust_acc:.4f}'
+                    )
 
-                key = (robust_acc, val_acc, -val_loss)
-                if best_key is None or key > best_key:
-                    best_key = key
-                    best_config = (embedding_dim, rnn_units, dropout)
-                    best_model = model
+                    key = (robust_acc, val_acc, -val_loss)
+                    if best_key is None or key > best_key:
+                        best_key = key
+                        best_config = (embedding_dim, rnn_units, dropout, learning_rate)
+                        best_model = model
 
     if best_model is None or best_config is None:
         raise RuntimeError('No model was trained.')
@@ -257,6 +265,7 @@ def main() -> None:
                 'embedding_dim',
                 'rnn_units',
                 'dropout',
+                'learning_rate',
                 'epochs_done',
                 'val_accuracy',
                 'val_loss',
@@ -268,7 +277,7 @@ def main() -> None:
         writer.writerows(results)
 
     best_robust, best_wrong = _robust_exact_match(best_model, tokenizer, stats, args.test_java)
-    print(f'Best config: emb={best_config[0]} units={best_config[1]} dropout={best_config[2]:.1f}')
+    print(f'Best config: emb={best_config[0]} units={best_config[1]} dropout={best_config[2]:.1f} lr={best_config[3]}')
     print(f'Best robustness exact match: {best_robust:.4f}')
     if best_wrong:
         print(f'Remaining wrong functions: {", ".join(best_wrong)}')

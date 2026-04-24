@@ -17,7 +17,9 @@ tokenize:
 	$(PYTHON) scripts/02_tokenize_dataset.py ./data/processed/localization_dataset.csv --maxlen 256 --radius 2
 
 grid_search:
-	$(PYTHON) scripts/03_grid_search.py --cell_type lstm --epochs 12 --batch_size 2048
+	$(PYTHON) scripts/03_grid_search.py --cell_type lstm --epochs 50 --batch_size 2048 \
+		--embedding_dims 8,16 --rnn_units_grid 64,128 --dropouts 0.1,0.2,0.3 \
+		--learning_rates 0.001 --seed 57
 
 evaluate:
 	$(PYTHON) scripts/04_evaluate_model.py
